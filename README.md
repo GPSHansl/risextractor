@@ -62,7 +62,7 @@ Neu bauen (`docker compose build`) nur, wenn sich `scraper/requirements.txt` än
 ### Einzelaufrufe
 
 ```bash
-docker compose run --rm risextractor --once --sessions 549 550
+docker compose run --rm risextractor --sessions 549 550
 docker compose run --rm --entrypoint python risextractor /app/scraper/paperless_recheck.py --dry-run
 docker compose run --rm --entrypoint python risextractor /app/scraper/paperless_check_single.py --doc-id 12345
 ```
@@ -73,14 +73,15 @@ docker compose run --rm --entrypoint python risextractor /app/scraper/paperless_
 cd scraper
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python scraper.py --once --recent      # wie update.sh
-python scraper.py                      # Dauerbetrieb, Pause = scraper.interval
+python scraper.py --recent             # wie update.sh
+python scraper.py                      # ganzer Bereich ranges.sessions (wie update.sh voll)
 ```
 
 Die Skripte müssen aus `scraper/` gestartet werden: Sie lesen `defaults.yml` und
 `../config/runtime.yml` relativ zum aktuellen Verzeichnis; Ausgaben landen in `output/` im Projektordner.
 
-Optionen von `scraper.py`: `--once` (ein Durchlauf), `--sessions START END`,
+Jeder Aufruf ist genau ein Durchlauf; einen eingebauten Dauerbetrieb gibt es nicht.
+Optionen von `scraper.py`: `--sessions START END`,
 `--recent [ZURÜCK:VORAUS]` (Standard `20:30`).
 
 ## Konfiguration
@@ -98,7 +99,6 @@ Alle Schlüssel mit Erklärung stehen in [`config/runtime.yml.template`](config/
 |---|---|---|
 | `ris.base_url` | – (Pflicht) | Basis-URL des SessionNet, mit `/` am Ende |
 | `ranges.sessions.start` / `.end` | 1 / 1000 | Sitzungs-IDs `start` ≤ ID < `end` (für `update.sh voll`) |
-| `scraper.interval` | 86400 | nur Dauerbetrieb ohne `--once`: Sekunden zwischen Läufen; negativ = ein Lauf |
 | `scraper.request_timeout` | 30 | HTTP-Timeout in Sekunden |
 | `scraper.output_dir` | `documents` | Dokumentablage, **relativ zu** `storage_json.output_dir` |
 | `storage_json.enabled` | true | `session_<SID>.json` schreiben (nötig für `--recent`) |

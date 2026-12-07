@@ -23,11 +23,11 @@ fi
 
 ENTRY=()
 case "${1:-}" in
-  "")       ARGS=(--once --recent) ;;
-  voll)     ARGS=(--once) ;;
+  "")       ARGS=(--recent) ;;
+  voll)     ARGS=() ;;
   recheck)  ENTRY=(--entrypoint python); ARGS=(/app/scraper/paperless_recheck.py --filter-status error) ;;
-  *:*)      ARGS=(--once --recent "$1") ;;
-  *)        ARGS=(--once --sessions "$1" "${2:?Ende-ID fehlt, z. B. update.sh 540 560}") ;;
+  *:*)      ARGS=(--recent "$1") ;;
+  *)        ARGS=(--sessions "$1" "${2:?Ende-ID fehlt, z. B. update.sh 540 560}") ;;
 esac
 
 # nie zwei Läufe gleichzeitig (ein voller Lauf kann Stunden dauern)

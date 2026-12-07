@@ -50,11 +50,8 @@ ranges:
 # scraper – Ablauf
 # ---------------------------------------------------------------------
 scraper:
-  # Nur für den Dauerbetrieb "python scraper.py" ohne --once:
-  # Pause zwischen zwei Durchläufen in Sekunden (86400 = täglich),
-  # negativer Wert = genau ein Durchlauf. update.sh / der Container
-  # laufen immer mit --once, dort ist der Wert ohne Bedeutung.
-  interval: 86400
+  # Jeder Aufruf ist genau ein Durchlauf. Regelmäßige Läufe werden außen
+  # geplant (update.sh über cron o. ä.).
 
   # Timeout je HTTP-Request in Sekunden.
   request_timeout: 30

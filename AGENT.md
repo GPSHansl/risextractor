@@ -15,7 +15,7 @@ config/runtime.yml          echte Einstellungen inkl. Paperless-Token – gitign
 output/                     Ergebnisse (gitignored): session_<SID>.json, documents/, checksums.json
 scraper/
   Dockerfile                nur Laufzeit (Requirements); Code kommt per Volume
-  scraper.py                Hauptprogramm; CLI: --once, --sessions START END, --recent [ZURÜCK:VORAUS]
+  scraper.py                Hauptprogramm; genau EIN Durchlauf je Aufruf; CLI: --sessions START END, --recent [ZURÜCK:VORAUS]
   scraper_config.py         lädt defaults.yml + ../config/runtime.yml (relativ zum CWD!), merged rekursiv
   defaults.yml              Standardwerte
   url_helpers.py            fetch() (GET, None bei Fehler), extract_param()
@@ -43,7 +43,8 @@ Sitzungsbereich: `--sessions` > `--recent` (höchste ID aus `output/session_*.js
 4. Paperless: SHA-256 → nur hochladen, wenn neu/geändert/zuletzt fehlgeschlagen; Status in `checksums.json`.
 5. `dispatch("store_session", …)` an alle Storages. Am Ende Zähler loggen.
 
-Ohne `--once` läuft `scraper.py` endlos mit Pause `scraper.interval` (negativ = ein Lauf).
+Es gibt bewusst keinen eingebauten Dauerbetrieb/Intervall: jeder Aufruf ist ein Lauf, Exitcode 0/1.
+Regelmäßigkeit kommt nur von außen (`update.sh` + Aufgabenplanung). Nicht wieder einbauen.
 
 ## Wichtige Eigenheiten
 

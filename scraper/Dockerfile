@@ -10,5 +10,5 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 # Arbeitsverzeichnis; Ergebnisse landen in ../output (= /app/output).
 WORKDIR /app/scraper
 COPY *.py defaults.yml ./
+# Kein CMD: ohne Argumente = ganzer Bereich ranges.sessions; update.sh übergibt --recent.
 ENTRYPOINT ["python", "/app/scraper/scraper.py"]
-CMD ["--once", "--recent"]

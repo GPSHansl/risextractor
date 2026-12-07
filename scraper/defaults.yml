@@ -3,7 +3,6 @@ storage_json:
   enabled: true
 
 scraper:
-  interval: 86400
   request_timeout: 30
   output_dir: "documents"
 

@@ -1,7 +1,6 @@
 import argparse
 import glob
 import sys
-import time
 import logging
 import os
 import json
@@ -26,7 +25,6 @@ log = logging.getLogger("ris_scraper")
 config = load_config()
 
 BASE_URL = config["ris"]["base_url"]
-SCRAPE_INTERVAL = config["scraper"]["interval"]
 REQUEST_TIMEOUT = config["scraper"]["request_timeout"]
 DOCUMENTS_OUTPUT_DIR = os.path.join(
     config["storage_json"].get("output_dir", "output"),
@@ -501,9 +499,9 @@ def run(start=None, end=None):
 
 
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="SessionNet-RIS auslesen und optional nach Paperless-ngx hochladen.")
-    p.add_argument("--once", action="store_true",
-                   help="genau ein Durchlauf, scraper.interval wird ignoriert (für Cron/Aufgabenplanung)")
+    p = argparse.ArgumentParser(
+        description="SessionNet-RIS einmal auslesen und optional nach Paperless-ngx hochladen. "
+                    "Regelmäßige Läufe plant man außen (update.sh / Aufgabenplanung).")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--sessions", nargs=2, type=int, metavar=("START", "END"),
                    help="Sitzungs-IDs START <= ID < END statt ranges.sessions")
@@ -513,34 +511,27 @@ def parse_args(argv=None):
 
 
 def main(argv=None):
+    """Genau ein Durchlauf; Exitcode 0 = ok, 1 = Abbruch."""
 
     args = parse_args(argv)
     log.info("RIS scraper started")
 
-    while True:
+    if args.sessions:
+        start, end = args.sessions
+    elif args.recent:
+        back, _, ahead = args.recent.partition(":")
+        start, end = recent_range(int(back), int(ahead or 30))
+    else:
+        start, end = None, None
 
-        if args.sessions:
-            start, end = args.sessions
-        elif args.recent:
-            back, _, ahead = args.recent.partition(":")
-            start, end = recent_range(int(back), int(ahead or 30))
-        else:
-            start, end = None, None
+    try:
+        run(start, end)
+    except Exception:
+        log.exception("Fatal error during run")
+        return 1
 
-        try:
-            run(start, end)
-
-        except Exception:
-            log.exception("Fatal error during run")
-            if args.once:
-                return 1
-
-        if args.once or SCRAPE_INTERVAL < 0:
-            log.info("Single run finished, exiting")
-            return 0
-
-        log.info("Sleeping %s seconds", SCRAPE_INTERVAL)
-        time.sleep(SCRAPE_INTERVAL)
+    log.info("Run finished")
+    return 0
 
 
 if __name__ == "__main__":
