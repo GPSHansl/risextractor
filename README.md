@@ -30,18 +30,28 @@ output/
 ```
 `output/` ist der Host-Ordner aus `RIS_DATA_DIR` (Standard `./output`), im Container `/data`.
 
-## Einrichtung mit Docker
+## Docker
 
-1. Projekt auf den Docker-Host bringen (`git clone` oder Ordner kopieren).
-2. `.env` aus [`.env.example`](.env.example) anlegen und ausfüllen – mindestens `RIS_BASE_URL`
-   und `RIS_SESSION_START`/`RIS_SESSION_END`, für Paperless `PL_URL` und `PL_TOKEN`.
-3. **Image bauen**: `docker compose build` (optional – `update.sh` baut es bei Bedarf selbst
-   und startet den Container je Lauf).
-4. **Erstbefüllung**: `bash update.sh voll` – arbeitet den ganzen Bereich `RIS_SESSION_START`..`RIS_SESSION_END` ab.
-5. **Regelmäßig** per cron o. ä. als Benutzer mit Docker-Rechten, z. B. täglich 05:30:
-   ```bash
-   bash /pfad/zu/risextractor/update.sh
-   ```
+Voraussetzung: Docker mit Compose-Plugin (`docker compose`) oder `docker-compose`, Bash.
+
+```bash
+git clone https://github.com/GPSHansl/risextractor.git
+cd risextractor
+cp .env.example .env        # ausfüllen: mindestens RIS_BASE_URL, RIS_SESSION_START/END,
+                            # für Paperless PL_URL und PL_TOKEN
+docker compose build        # optional – update.sh baut bei Bedarf selbst
+bash update.sh voll         # Erstbefüllung: ganzer Bereich RIS_SESSION_START..RIS_SESSION_END
+bash update.sh              # danach: regelmäßiges Update (siehe Tabelle unten)
+```
+
+Der Container läuft nur für die Dauer eines Laufs (`docker compose run --rm`); es gibt keinen
+dauerhaft laufenden Dienst. Für regelmäßige Updates `update.sh` mit einem beliebigen Planer
+aufrufen – cron, systemd-Timer oder die Aufgabenplanung des NAS – als Benutzer mit Docker-Rechten,
+z. B. per crontab täglich 05:30:
+
+```
+30 5 * * *  bash /pfad/zu/risextractor/update.sh
+```
 
 Ausgaben stehen in `update.log` (auf 5000 Zeilen gekürzt). Eine `flock`-Sperre verhindert
 überlappende Läufe; Paperless-Uploads geschehen im selben Lauf.
