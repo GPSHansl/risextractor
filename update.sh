@@ -21,6 +21,9 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+BUILD="${RIS_BUILD:-}"
+if [ -z "$BUILD" ] && grep -q '^RIS_BUILD=1' .env; then BUILD=1; fi
+
 ENTRY=()
 case "${1:-}" in
   "")       ARGS=(--recent) ;;
@@ -43,14 +46,26 @@ fi
 
 {
   echo "===== $(date '+%F %T') start: ${ARGS[*]}"
-  # Code ist fest im Image: bei Änderungen (z. B. nach git pull) neu bauen,
-  # sonst greift der Cache und das dauert nur Sekunden.
-  if $DC build -q risextractor; then
+  # Image aktualisieren: Standard = fertiges Image von ghcr.io holen;
+  # RIS_BUILD=1 (in .env oder Umgebung) = aus dem geklonten Code selbst bauen.
+  if [ "$BUILD" = 1 ]; then
+    $DC build -q risextractor
+    prep=$?
+  else
+    $DC pull -q risextractor
+    prep=$?
+    # ohne Netz o. ä. mit dem vorhandenen Image weiterarbeiten
+    if [ $prep -ne 0 ] && docker image inspect "$($DC config --images 2>/dev/null | head -n1)" >/dev/null 2>&1; then
+      echo "Hinweis: pull fehlgeschlagen – vorhandenes Image wird verwendet"
+      prep=0
+    fi
+  fi
+  if [ $prep -eq 0 ]; then
     $DC run --rm "${ENTRY[@]}" risextractor "${ARGS[@]}"
     rc=$?
   else
-    rc=$?
-    echo "Build oder Konfiguration (.env) fehlerhaft – Lauf abgebrochen"
+    rc=$prep
+    echo "Image oder Konfiguration (.env) fehlerhaft – Lauf abgebrochen"
   fi
   echo "===== $(date '+%F %T') ende (rc=$rc)"
 } >> "$LOG" 2>&1

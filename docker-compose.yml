@@ -1,11 +1,12 @@
 # risextractor – Abruf-Container
-#   Läuft nur auf Aufruf (Aufgabenplanung -> update.sh). Der Code ist fest im Image;
-#   update.sh baut es vor jedem Lauf (nur bei Änderungen wirklich neu).
+#   Läuft nur auf Aufruf (Aufgabenplanung -> update.sh). Der Code ist fest im Image.
+#   Standard: fertiges Image von ghcr.io (update.sh holt es vor jedem Lauf per pull).
+#   Mit geklontem Repo und RIS_BUILD=1 baut update.sh es stattdessen aus ./scraper.
 #   Einstellungen kommen aus der Datei .env (Vorlage: .env.example).
 services:
   risextractor:
+    image: ghcr.io/gpshansl/risextractor:${RIS_IMAGE_TAG:-latest}
     build: ./scraper
-    image: risextractor:latest
     environment:
       RIS_BASE_URL: ${RIS_BASE_URL:?RIS_BASE_URL fehlt in .env}
       RIS_SESSION_START: ${RIS_SESSION_START:-1}

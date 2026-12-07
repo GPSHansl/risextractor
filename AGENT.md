@@ -9,7 +9,9 @@ der per `update.sh` (aus cron o. ä.) je Lauf gestartet wird und danach endet.
 
 ```
 update.sh                   Aufruf für cron / Planer (flock-Sperre, Log update.log)
-docker-compose.yml          Dienst "risextractor"; Code fest im Image, Env aus .env, Volume RIS_DATA_DIR -> /data
+docker-compose.yml          Dienst "risextractor"; Image ghcr.io/gpshansl/risextractor:${RIS_IMAGE_TAG}, build ./scraper;
+                            Env aus .env, Volume RIS_DATA_DIR -> /data
+.github/workflows/docker.yml baut amd64+arm64 und veröffentlicht nach ghcr.io (main -> latest, v*-Tags -> Version)
 .env.example                Vorlage + Doku aller Einstellungen (Umgebungsvariablen)
 .env                        echte Einstellungen inkl. PL_TOKEN – gitignored, NIE lesen/ausgeben
 output/                     Ergebnisse (gitignored): session_<SID>.json, documents/, checksums.json
@@ -48,8 +50,8 @@ Regelmäßigkeit kommt nur von außen (`update.sh` + Aufgabenplanung). Nicht wie
 ## Wichtige Eigenheiten
 
 - **Konfiguration nur über Umgebungsvariablen** (keine YAML-Dateien mehr): `RIS_BASE_URL` (Pflicht),
-  `RIS_SESSION_START`/`_END`, `RIS_REQUEST_TIMEOUT`, `RIS_OUTPUT_DIR`, `PL_URL`, `PL_TOKEN`; `RIS_DATA_DIR`
-  nur für docker-compose (Host-Pfad). `scraper_config.load_config()` liefert intern weiter das alte Dict
+  `RIS_SESSION_START`/`_END`, `RIS_REQUEST_TIMEOUT`, `RIS_OUTPUT_DIR`, `PL_URL`, `PL_TOKEN`; `RIS_DATA_DIR`,
+  `RIS_IMAGE_TAG` nur für docker-compose, `RIS_BUILD` nur für update.sh. `scraper_config.load_config()` liefert intern weiter das alte Dict
   (`ris`, `ranges`, `scraper`, `storage_json`, `paperless`), damit der übrige Code unverändert bleibt.
 - Paperless ist aktiv, sobald `PL_URL` und `PL_TOKEN` gesetzt sind.
 - Ablageordner: Container fest `/data`; lokal Standard `../output` relativ zu `scraper/`. Darin feste Namen
@@ -58,8 +60,10 @@ Regelmäßigkeit kommt nur von außen (`update.sh` + Aufgabenplanung). Nicht wie
 - Paperless-Custom-Fields werden über ihren **Namen** gefunden: `sitzungsname`, `top`, `dokumentenname`
   (Werte ≤ 128 Zeichen). `dokumentenname` beginnt mit der RIS-Dokument-ID – darauf bauen die Prüfskripte auf.
 - MongoDB wurde entfernt (wurde nie gelesen). Nicht wieder einführen ohne Rückfrage.
-- Code ist fest im Image (kein Volume auf `scraper/`, nicht wieder einführen). `update.sh` baut vor jedem Lauf
-  (`docker compose build -q`). Neue Dateien, die im Container gebraucht werden ⇒ `.dockerignore`/`COPY` prüfen.
+- Code ist fest im Image (kein Volume auf `scraper/`, nicht wieder einführen). `update.sh` holt vor jedem Lauf
+  das Image (`docker compose pull`, Fallback: vorhandenes Image) oder baut mit `RIS_BUILD=1` selbst.
+  `docker-compose.yml`, `update.sh` und `.env.example` müssen ohne den restlichen Code funktionieren
+  (Einrichtung per Download dieser drei Dateien). Neue Dateien, die im Container gebraucht werden ⇒ `.dockerignore`/`COPY` prüfen.
 - `update.sh` läuft unter Linux: LF-Zeilenenden (`.gitattributes`), Bash, kein GNU-Spezialkram außer `flock`.
 - Variable neu/geändert ⇒ `scraper_config.py` **und** `docker-compose.yml` (environment) **und**
   `.env.example` (mit Kommentar) **und** README-Tabelle anpassen. Neue `update.sh`-Modi ⇒ Kopfkommentar + README-Tabelle.
@@ -81,6 +85,7 @@ Regelmäßigkeit kommt nur von außen (`update.sh` + Aufgabenplanung). Nicht wie
 Es gibt keine Tests. Mindestens:
 ```
 cd scraper && python scraper.py --help
+RIS_BUILD=1 bash update.sh 549 550   # mit Test-.env ohne PL_TOKEN
 docker compose build && docker compose run --rm risextractor --help
 bash -n update.sh
 ```

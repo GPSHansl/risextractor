@@ -34,15 +34,57 @@ output/
 
 Voraussetzung: Docker mit Compose-Plugin (`docker compose`) oder `docker-compose`, Bash.
 
+### Image
+
+Das Image wird von GitHub Actions gebaut und in der GitHub Container Registry veröffentlicht:
+
+```
+ghcr.io/gpshansl/risextractor
+```
+
+| Tag | Inhalt |
+|---|---|
+| `latest` | aktueller Stand von `main` |
+| `1.2.0`, `1.2` | feste Version (aus Git-Tag `v1.2.0`) |
+| `sha-<commit>` | ein bestimmter Commit |
+
+Plattformen: `linux/amd64` und `linux/arm64` (z. B. ARM-NAS, Raspberry Pi 4/5).
+
+### Einrichtung (fertiges Image, ohne Quellcode)
+
+Es werden nur drei Dateien gebraucht:
+
 ```bash
-git clone https://github.com/GPSHansl/risextractor.git
-cd risextractor
-cp .env.example .env        # ausfüllen: mindestens RIS_BASE_URL, RIS_SESSION_START/END,
-                            # für Paperless PL_URL und PL_TOKEN
-docker compose build        # optional – update.sh baut bei Bedarf selbst
+mkdir risextractor && cd risextractor
+curl -fsSLO https://raw.githubusercontent.com/GPSHansl/risextractor/main/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/GPSHansl/risextractor/main/update.sh
+curl -fsSL  https://raw.githubusercontent.com/GPSHansl/risextractor/main/.env.example -o .env
+# .env ausfüllen: mindestens RIS_BASE_URL, RIS_SESSION_START/END,
+# für Paperless PL_URL und PL_TOKEN
 bash update.sh voll         # Erstbefüllung: ganzer Bereich RIS_SESSION_START..RIS_SESSION_END
 bash update.sh              # danach: regelmäßiges Update (siehe Tabelle unten)
 ```
+
+`update.sh` holt vor jedem Lauf per `docker compose pull` das aktuelle Image zum Tag aus
+`RIS_IMAGE_TAG` (Standard `latest`). Wer nicht automatisch auf neue Versionen wechseln will,
+setzt eine feste Version, z. B. `RIS_IMAGE_TAG=1.2.0`. Schlägt der Download fehl (z. B. kein
+Netz), wird mit dem vorhandenen Image weitergearbeitet.
+
+### Selbst bauen (geklontes Repo)
+
+```bash
+git clone https://github.com/GPSHansl/risextractor.git
+cd risextractor
+cp .env.example .env        # ausfüllen, zusätzlich RIS_BUILD=1
+bash update.sh voll
+```
+
+Mit `RIS_BUILD=1` (in `.env` oder als Umgebungsvariable) baut `update.sh` das Image vor jedem
+Lauf aus `./scraper` (`docker compose build -q`) statt es herunterzuladen – nach einem `git pull`
+läuft so automatisch der neue Code, ohne Änderungen greift der Build-Cache.
+Manuell: `docker compose build`.
+
+### Regelmäßig ausführen
 
 Der Container läuft nur für die Dauer eines Laufs (`docker compose run --rm`); es gibt keinen
 dauerhaft laufenden Dienst. Für regelmäßige Updates `update.sh` mit einem beliebigen Planer
@@ -68,9 +110,7 @@ Ausgaben stehen in `update.log` (auf 5000 Zeilen gekürzt). Eine `flock`-Sperre 
 
 Der Code ist fest im Image; eingebunden wird nur der Ablageordner (`RIS_DATA_DIR` → `/data`),
 Einstellungen kommen als Umgebungsvariablen aus `.env`.
-`update.sh` führt vor jedem Lauf `docker compose build -q` aus: Nach einem `git pull` läuft
-automatisch die neue Version, ohne Änderungen greift der Build-Cache.
-Bei Einzelaufrufen per `docker compose run` nach Code-Änderungen vorher `docker compose build`.
+Bei Einzelaufrufen per `docker compose run` vorher `docker compose pull` (bzw. `build`).
 
 ### Einzelaufrufe
 
@@ -108,6 +148,8 @@ Vorlage mit Erklärungen: [`.env.example`](.env.example).
 | `RIS_BASE_URL` | – (Pflicht) | Basis-URL des SessionNet (`/` am Ende wird ergänzt) |
 | `RIS_SESSION_START` / `RIS_SESSION_END` | 1 / 1000 | Sitzungs-IDs START ≤ ID < END (für `update.sh voll`) |
 | `RIS_REQUEST_TIMEOUT` | 30 | HTTP-Timeout in Sekunden |
+| `RIS_IMAGE_TAG` | `latest` | Image-Version von ghcr.io (`latest`, `1.2.0`, `1.2`) |
+| `RIS_BUILD` | 0 | `1` = Image aus `./scraper` selbst bauen statt herunterzuladen |
 | `RIS_DATA_DIR` | `./output` | Host-Ordner für die Ergebnisse, im Container `/data` (nur docker-compose) |
 | `RIS_OUTPUT_DIR` | `../output` (Container: `/data`) | Ablageordner aus Sicht des Programms – nur für lokale Läufe ändern |
 | `PL_URL` | leer | Paperless-Adresse; leer = kein Upload |
@@ -142,6 +184,19 @@ python paperless_recheck.py --filter-status error      # ok | error | all
 # Einzelne RIS-Dokument-ID in Paperless suchen (Exitcode 0 = gefunden)
 python paperless_check_single.py --doc-id 12345
 ```
+
+## Neue Version veröffentlichen (Betreuer)
+
+Der Workflow [`.github/workflows/docker.yml`](.github/workflows/docker.yml) baut bei jedem Push
+auf `main` (`latest`, `sha-…`) und bei Versions-Tags; Pull Requests werden nur gebaut.
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0      # erzeugt die Image-Tags 1.2.0 und 1.2
+```
+
+Einmalig nach dem ersten Lauf: GitHub → Profil → Packages → `risextractor` → Package settings →
+Change visibility → **Public**, damit das Image ohne Anmeldung geladen werden kann.
 
 ## Bekannte Einschränkungen
 
