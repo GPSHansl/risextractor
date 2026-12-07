@@ -165,6 +165,13 @@ def download_session_documents(session_obj, top_doc_map=None, base_output_dir="d
                 filename = doc_url.split("/")[-1].split("?")[0]
                 if not filename or filename == "getfile.asp":
                     filename = f"document_{doc_id}"
+
+            # Dateiname kommt vom Server: auf reinen Namen reduzieren (kein Pfad,
+            # kein "..", keine Sonderzeichen), damit nichts außerhalb von session_dir landet.
+            filename = os.path.basename(filename.replace("\\", "/"))
+            filename = re.sub(r"[^\w.\- ]", "_", filename).strip(". ")[:150]
+            if not filename:
+                filename = f"document_{doc_id}"
             
             # Prepend SID_YYYYMMDD_[TOP] to filename (SID 4-stellig, TOP 6-stellig)
             name, ext = os.path.splitext(filename)

@@ -59,7 +59,7 @@ class PaperlessUploader:
             "Authorization": f"Token {self.token}"
         }
         try:
-            response = requests.get(f"{self.url.rstrip('/')}/api/custom_fields/", headers=headers)
+            response = requests.get(f"{self.url.rstrip('/')}/api/custom_fields/", headers=headers, timeout=30)
             if response.status_code == HTTP_OK:
                 fields = response.json()
                 id_map = {}
@@ -141,7 +141,7 @@ class PaperlessUploader:
 
                 if custom_fields:
                     data["custom_fields"] = json.dumps(custom_fields)
-                response = requests.post(f"{self.url.rstrip('/')}/api/documents/post_document/", headers=headers, files=files, data=data)
+                response = requests.post(f"{self.url.rstrip('/')}/api/documents/post_document/", headers=headers, files=files, data=data, timeout=120)
                 if response.status_code != HTTP_OK:
                     log.error("Error uploading to Paperless: HTTP %d - %s", response.status_code, response.text)
                     return False
