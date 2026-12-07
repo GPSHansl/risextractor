@@ -9,8 +9,6 @@ from bs4 import BeautifulSoup
 import requests
 
 from url_helpers import fetch, extract_param
-from storage_mongo import MongoStorage
-from storage_json import JSONStorage
 from storage_init import init_storages
 from storage_base import dispatch, set_storages
 from scraper_config import load_config

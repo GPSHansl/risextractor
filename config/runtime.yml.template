@@ -1,0 +1,116 @@
+# =====================================================================
+# risextractor – Laufzeit-Einstellungen
+# =====================================================================
+# Kopieren nach config/runtime.yml und anpassen:
+#     cp config/runtime.yml.template config/runtime.yml
+#
+# config/runtime.yml ist per .gitignore ausgeschlossen (enthält den
+# Paperless-Token) – niemals einchecken.
+#
+# Ladereihenfolge (scraper/scraper_config.py):
+#   1. scraper/defaults.yml           (Standardwerte, eingecheckt)
+#   2. config/runtime.yml             (diese Datei, überschreibt 1.)
+# Zusammengeführt wird rekursiv: Es reicht, nur die Schlüssel anzugeben,
+# die vom Default abweichen. Alle Werte unten zeigen den Default, sofern
+# nicht anders vermerkt.
+#
+# Pfade sind relativ zum Arbeitsverzeichnis:
+#   - lokal:    scraper/   (Skripte von dort starten)
+#   - Docker:   /app       (./output wird nach /app/output gemountet)
+# =====================================================================
+
+
+# ---------------------------------------------------------------------
+# ris – das SessionNet-Ratsinformationssystem
+# ---------------------------------------------------------------------
+ris:
+  # PFLICHT. Basis-URL des SessionNet inkl. abschließendem "/".
+  # Daran werden si0050.asp (Sitzung), si0057.asp (TOP-Liste) und
+  # getfile.asp (Dokumente) angehängt.
+  # Beispiel: "https://ris.example-stadt.de/sessionnet/"
+  base_url: "https://ris.example.de/sessionnet/"
+
+
+# ---------------------------------------------------------------------
+# ranges – welche Sitzungs-IDs (__ksinr) abgefragt werden
+# ---------------------------------------------------------------------
+ranges:
+  sessions:
+    start: 500     # erste ID (inklusive)
+    end: 1000      # letzte ID (EXKLUSIVE, range(start, end))
+    # Nicht existierende IDs liefern "SessionNet Fehlermeldung" und werden
+    # übersprungen. Jede ID kostet mind. einen HTTP-Request – Bereich
+    # möglichst eng halten.
+
+
+# ---------------------------------------------------------------------
+# scraper – Ablauf
+# ---------------------------------------------------------------------
+scraper:
+  # Pause zwischen zwei Durchläufen in Sekunden (86400 = täglich).
+  # Negativer Wert (z. B. -1): genau ein Durchlauf, danach Ende.
+  # Achtung: im Container mit "restart: unless-stopped" startet Docker
+  # ihn dann sofort neu → für Einmal-Läufe "docker compose run --rm scraper".
+  interval: 86400
+
+  # Timeout je HTTP-Request in Sekunden.
+  request_timeout: 30
+
+  # Ablage der heruntergeladenen Dokumente, RELATIV zu storage_json.output_dir.
+  # Default in defaults.yml ist "output/documents" (ergibt
+  # output/json/output/documents) – empfohlen:
+  output_dir: "documents"
+  # Ergebnis: <storage_json.output_dir>/documents/<SID 4-stellig>_<JJJJMMTT>/
+  #           <SID>_<JJJJMMTT>[_<TOP-ID 6-stellig>]_<Originalname>.pdf + .json
+
+
+# ---------------------------------------------------------------------
+# storage_json – Basisverzeichnis für alle Ergebnisse
+# ---------------------------------------------------------------------
+storage_json:
+  # Schreibt je Sitzung session_<SID>.json. Das Verzeichnis ist zugleich
+  # Basis für Dokumente (scraper.output_dir) und checksums.json – daher
+  # output_dir auch dann setzen, wenn enabled: false.
+  enabled: true
+  output_dir: "output"          # Default: "output/json"
+
+
+# ---------------------------------------------------------------------
+# storage_mongo – optionale Zusatzablage (wird von nichts gelesen)
+# ---------------------------------------------------------------------
+storage_mongo:
+  # Nur aktivieren, wenn die Daten zusätzlich in MongoDB landen sollen.
+  # Dann den Dienst mit "docker compose --profile mongo up -d" starten.
+  # Collections: sessions, tops, vorlagen, documents (upsert je ID).
+  enabled: false
+  host: "mongo"                 # Compose-Dienstname; lokal z. B. "localhost"
+  port: 27017
+  database: "ris"
+
+
+# ---------------------------------------------------------------------
+# paperless – Upload nach Paperless-ngx
+# ---------------------------------------------------------------------
+paperless:
+  enabled: false
+
+  # Basis-URL von Paperless-ngx (ohne /api).
+  url: "http://paperless:8000"
+
+  # API-Token eines Paperless-Benutzers mit Upload-Recht
+  # (Paperless: Profil → "API Auth Token"). GEHEIM.
+  token: ""
+
+  # Merkt sich je RIS-Dokument-ID die SHA-256-Prüfsumme und den
+  # Upload-Status (ok/error). Liegt unter <storage_json.output_dir>/.
+  # Ein Dokument wird nur neu hochgeladen, wenn es neu ist, sich die
+  # Prüfsumme geändert hat oder der letzte Upload fehlschlug.
+  checksum_file: "checksums.json"
+
+  # Benutzerdefinierte Felder (Typ Text) müssen in Paperless mit GENAU
+  # diesen Namen angelegt sein, sonst werden sie still ausgelassen:
+  #   sitzungsname    "<Gremium> <Sitzungsname> <Überschrift>"
+  #   top             "<TOP-Nr.> <TOP-Titel>"
+  #   dokumentenname  "<RIS-Dokument-ID> <Titel>"  (wird von den
+  #                   Prüfskripten zur Duplikatsuche genutzt)
+  # Werte werden auf 128 Zeichen gekürzt. "created" = Sitzungsdatum.

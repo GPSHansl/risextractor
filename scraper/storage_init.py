@@ -2,7 +2,6 @@
 # STORAGE INITIALISIERUNG
 # =========================
 import logging
-from storage_mongo import MongoStorage
 from storage_json import JSONStorage
 
 log = logging.getLogger("ris_scraper.init")
@@ -15,6 +14,8 @@ def init_storages(config):
     # MongoDB optional
     mongo_cfg = config.get("storage_mongo")
     if (mongo_cfg and mongo_cfg.get("enabled", False)):
+        # Lazy import: pymongo wird nur gebraucht, wenn Mongo aktiviert ist
+        from storage_mongo import MongoStorage
         mongo = MongoStorage(mongo_cfg)
         storages.append(mongo)
         log.info("MongoDB storage initialized")
