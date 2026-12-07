@@ -9,12 +9,12 @@ der per `update.sh` (aus cron o. ä.) je Lauf gestartet wird und danach endet.
 
 ```
 update.sh                   Aufruf für cron / Planer (flock-Sperre, Log update.log)
-docker-compose.yml          Dienst "risextractor"; bindet ./scraper (ro), ./config (ro), ./output ein
+docker-compose.yml          Dienst "risextractor"; Code fest im Image, bindet nur ./config (ro) und ./output ein
 config/runtime.yml.template Vorlage für config/runtime.yml (Doku aller Einstellungen)
 config/runtime.yml          echte Einstellungen inkl. Paperless-Token – gitignored, NIE lesen/ausgeben
 output/                     Ergebnisse (gitignored): session_<SID>.json, documents/, checksums.json
 scraper/
-  Dockerfile                nur Laufzeit (Requirements); Code kommt per Volume
+  Dockerfile                Image inkl. Code (.dockerignore: nur *.py, defaults.yml, requirements.txt)
   scraper.py                Hauptprogramm; genau EIN Durchlauf je Aufruf; CLI: --sessions START END, --recent [ZURÜCK:VORAUS]
   scraper_config.py         lädt defaults.yml + ../config/runtime.yml (relativ zum CWD!), merged rekursiv
   defaults.yml              Standardwerte
@@ -56,7 +56,8 @@ Regelmäßigkeit kommt nur von außen (`update.sh` + Aufgabenplanung). Nicht wie
 - Paperless-Custom-Fields werden über ihren **Namen** gefunden: `sitzungsname`, `top`, `dokumentenname`
   (Werte ≤ 128 Zeichen). `dokumentenname` beginnt mit der RIS-Dokument-ID – darauf bauen die Prüfskripte auf.
 - MongoDB wurde entfernt (wurde nie gelesen). Nicht wieder einführen ohne Rückfrage.
-- Der Container hat `scraper/` nur lesend eingebunden; `PYTHONDONTWRITEBYTECODE=1` ist gesetzt.
+- Code ist fest im Image (kein Volume auf `scraper/`, nicht wieder einführen). `update.sh` baut vor jedem Lauf
+  (`docker compose build -q`). Neue Dateien, die im Container gebraucht werden ⇒ `.dockerignore`/`COPY` prüfen.
 - `update.sh` läuft unter Linux: LF-Zeilenenden (`.gitattributes`), Bash, kein GNU-Spezialkram außer `flock`.
 - Konfigurationsschlüssel neu/geändert ⇒ `scraper/defaults.yml` **und** `config/runtime.yml.template`
   (mit Kommentar) **und** README anpassen. Neue `update.sh`-Modi ⇒ Kopfkommentar + README-Tabelle.

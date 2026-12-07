@@ -35,8 +35,8 @@ output/
 1. Projekt auf den Docker-Host bringen (`git clone` oder Ordner kopieren).
 2. `config/runtime.yml` aus [`config/runtime.yml.template`](config/runtime.yml.template) anlegen und
    ausfüllen – mindestens `ris.base_url` und `ranges.sessions`, für Paperless `paperless.*`.
-3. **Image bauen**: `docker compose build`
-   (ein dauerhaft laufender Dienst ist nicht nötig, `update.sh` startet den Container je Lauf).
+3. **Image bauen**: `docker compose build` (optional – `update.sh` baut es bei Bedarf selbst
+   und startet den Container je Lauf).
 4. **Erstbefüllung**: `bash update.sh voll` – arbeitet den ganzen Bereich `ranges.sessions` ab.
 5. **Regelmäßig** per cron o. ä. als Benutzer mit Docker-Rechten, z. B. täglich 05:30:
    ```bash
@@ -56,8 +56,10 @@ Ausgaben stehen in `update.log` (auf 5000 Zeilen gekürzt). Eine `flock`-Sperre 
 | `update.sh 540 560` | Sitzungs-IDs 540 ≤ ID < 560 |
 | `update.sh recheck` | fehlgeschlagene Paperless-Uploads gegen Paperless prüfen und nachladen |
 
-Der Code unter `scraper/` wird in den Container eingebunden: Änderungen wirken ohne Neubau.
-Neu bauen (`docker compose build`) nur, wenn sich `scraper/requirements.txt` ändert.
+Der Code ist fest im Image; eingebunden werden nur `config/` (lesend) und `output/`.
+`update.sh` führt vor jedem Lauf `docker compose build -q` aus: Nach einem `git pull` läuft
+automatisch die neue Version, ohne Änderungen greift der Build-Cache.
+Bei Einzelaufrufen per `docker compose run` nach Code-Änderungen vorher `docker compose build`.
 
 ### Einzelaufrufe
 

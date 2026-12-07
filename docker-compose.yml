@@ -1,13 +1,12 @@
 # risextractor – Abruf-Container
-#   Läuft nur auf Aufruf (Aufgabenplanung -> update.sh). Der Code unter ./scraper wird
-#   eingebunden, Änderungen daran wirken also ohne Neubau des Images.
+#   Läuft nur auf Aufruf (Aufgabenplanung -> update.sh). Der Code ist fest im Image;
+#   update.sh baut es vor jedem Lauf (nur bei Änderungen wirklich neu).
 #   Einstellungen: config/runtime.yml (Vorlage: config/runtime.yml.template).
 services:
   risextractor:
     build: ./scraper
     image: risextractor:latest
     volumes:
-      - ./scraper:/app/scraper:ro
       - ./config:/app/config:ro
       # Ergebnisse: session_<SID>.json, documents/, checksums.json
       - ./output:/app/output

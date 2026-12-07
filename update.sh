@@ -44,8 +44,15 @@ fi
 mkdir -p output
 {
   echo "===== $(date '+%F %T') start: ${ARGS[*]}"
-  $DC run --rm "${ENTRY[@]}" risextractor "${ARGS[@]}"
-  rc=$?
+  # Code ist fest im Image: bei Änderungen (z. B. nach git pull) neu bauen,
+  # sonst greift der Cache und das dauert nur Sekunden.
+  if $DC build -q risextractor; then
+    $DC run --rm "${ENTRY[@]}" risextractor "${ARGS[@]}"
+    rc=$?
+  else
+    rc=$?
+    echo "Image-Build fehlgeschlagen – Lauf abgebrochen"
+  fi
   echo "===== $(date '+%F %T') ende (rc=$rc)"
 } >> "$LOG" 2>&1
 
