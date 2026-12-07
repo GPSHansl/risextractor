@@ -17,7 +17,8 @@ class PaperlessUploader:
 
     def __init__(self, config, base_dir="output"):
         self.enabled = config.get("enabled", False)
-        log.info("Initializing PaperlessUploader with config: %s", config)
+        log.info("Initializing PaperlessUploader with config: %s",
+                 {k: ("***" if k == "token" and v else v) for k, v in config.items()})
         log.info("Base directory for PaperlessUploader: %s", base_dir)
         self.base_dir = base_dir
         if self.enabled:

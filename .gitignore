@@ -210,3 +210,5 @@ scraper/.vscode/settings.json
 config/runtime.yml
 scraper/runtime.yml
 output/
+*.log
+*.log.tmp

@@ -14,7 +14,8 @@ Für jede Sitzungs-ID im konfigurierten Bereich:
 4. optional nach Paperless-ngx hochladen – nur Neues oder Geändertes (SHA-256-Prüfsumme),
 5. je Sitzung eine `session_<SID>.json` schreiben.
 
-Danach wartet der Scraper `scraper.interval` Sekunden und beginnt von vorn.
+Gedacht ist ein Aufruf per Zeitplan (`update.sh`, z. B. aus cron):
+ein Durchlauf, danach endet der Container.
 
 ### Ablage
 
@@ -27,23 +28,43 @@ output/
         ├── 0549_20260323_002487_Vorlage.pdf     <SID>_<Datum>_<TOP-ID>_<Originalname>
         └── 0549_20260323_002487_Vorlage.json    Metadaten (Gremium, TOP, URLs …)
 ```
-(mit den empfohlenen Pfaden aus der Vorlage)
+`output/` liegt im Projektordner (lokal wie im Container).
 
-## Schnellstart (Docker)
+## Einrichtung mit Docker
+
+1. Projekt auf den Docker-Host bringen (`git clone` oder Ordner kopieren).
+2. `config/runtime.yml` aus [`config/runtime.yml.template`](config/runtime.yml.template) anlegen und
+   ausfüllen – mindestens `ris.base_url` und `ranges.sessions`, für Paperless `paperless.*`.
+3. **Image bauen**: `docker compose build`
+   (ein dauerhaft laufender Dienst ist nicht nötig, `update.sh` startet den Container je Lauf).
+4. **Erstbefüllung**: `bash update.sh voll` – arbeitet den ganzen Bereich `ranges.sessions` ab.
+5. **Regelmäßig** per cron o. ä. als Benutzer mit Docker-Rechten, z. B. täglich 05:30:
+   ```bash
+   bash /pfad/zu/risextractor/update.sh
+   ```
+
+Ausgaben stehen in `update.log` (auf 5000 Zeilen gekürzt). Eine `flock`-Sperre verhindert
+überlappende Läufe; Paperless-Uploads geschehen im selben Lauf.
+
+### update.sh
+
+| Aufruf | Wirkung |
+|---|---|
+| `update.sh` | nur rund um die höchste gespeicherte Sitzung: 20 IDs zurück (neue Dokumente, Protokolle), 30 voraus (neu angelegte Sitzungen) |
+| `update.sh 40:60` | dito mit eigenem Fenster `ZURÜCK:VORAUS` |
+| `update.sh voll` | ganzer Bereich `ranges.sessions` aus `config/runtime.yml` |
+| `update.sh 540 560` | Sitzungs-IDs 540 ≤ ID < 560 |
+| `update.sh recheck` | fehlgeschlagene Paperless-Uploads gegen Paperless prüfen und nachladen |
+
+Der Code unter `scraper/` wird in den Container eingebunden: Änderungen wirken ohne Neubau.
+Neu bauen (`docker compose build`) nur, wenn sich `scraper/requirements.txt` ändert.
+
+### Einzelaufrufe
 
 ```bash
-git clone git@github.com:GPSHansl/risextractor.git
-cd risextractor
-cp config/runtime.yml.template config/runtime.yml
-# config/runtime.yml anpassen: mindestens ris.base_url und ranges.sessions
-docker compose up -d --build
-docker compose logs -f scraper
-```
-
-Einmaliger Lauf statt Dauerbetrieb: in `config/runtime.yml` `scraper.interval: -1` setzen und
-
-```bash
-docker compose run --rm scraper
+docker compose run --rm risextractor --once --sessions 549 550
+docker compose run --rm --entrypoint python risextractor /app/scraper/paperless_recheck.py --dry-run
+docker compose run --rm --entrypoint python risextractor /app/scraper/paperless_check_single.py --doc-id 12345
 ```
 
 ## Lokal ohne Docker
@@ -52,11 +73,15 @@ docker compose run --rm scraper
 cd scraper
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python scraper.py
+python scraper.py --once --recent      # wie update.sh
+python scraper.py                      # Dauerbetrieb, Pause = scraper.interval
 ```
 
 Die Skripte müssen aus `scraper/` gestartet werden: Sie lesen `defaults.yml` und
-`../config/runtime.yml` relativ zum aktuellen Verzeichnis; Ausgaben landen dann unter `scraper/output/`.
+`../config/runtime.yml` relativ zum aktuellen Verzeichnis; Ausgaben landen in `output/` im Projektordner.
+
+Optionen von `scraper.py`: `--once` (ein Durchlauf), `--sessions START END`,
+`--recent [ZURÜCK:VORAUS]` (Standard `20:30`).
 
 ## Konfiguration
 
@@ -72,20 +97,16 @@ Alle Schlüssel mit Erklärung stehen in [`config/runtime.yml.template`](config/
 | Schlüssel | Default | Bedeutung |
 |---|---|---|
 | `ris.base_url` | – (Pflicht) | Basis-URL des SessionNet, mit `/` am Ende |
-| `ranges.sessions.start` / `.end` | 500 / 1000 | Sitzungs-IDs `start` ≤ ID < `end` |
-| `scraper.interval` | 86400 | Sekunden zwischen Läufen; negativ = nur ein Lauf |
+| `ranges.sessions.start` / `.end` | 1 / 1000 | Sitzungs-IDs `start` ≤ ID < `end` (für `update.sh voll`) |
+| `scraper.interval` | 86400 | nur Dauerbetrieb ohne `--once`: Sekunden zwischen Läufen; negativ = ein Lauf |
 | `scraper.request_timeout` | 30 | HTTP-Timeout in Sekunden |
-| `scraper.output_dir` | `output/documents` | Dokumentablage, **relativ zu** `storage_json.output_dir` (empfohlen: `documents`) |
-| `storage_json.enabled` | true | `session_<SID>.json` schreiben |
-| `storage_json.output_dir` | `output/json` | Basisverzeichnis für alle Ergebnisse (empfohlen: `output`) |
-| `storage_mongo.*` | `enabled: false` | optionale MongoDB-Ablage, siehe unten |
+| `scraper.output_dir` | `documents` | Dokumentablage, **relativ zu** `storage_json.output_dir` |
+| `storage_json.enabled` | true | `session_<SID>.json` schreiben (nötig für `--recent`) |
+| `storage_json.output_dir` | `../output` | Basisverzeichnis für alle Ergebnisse |
 | `paperless.enabled` | false | Upload nach Paperless-ngx |
 | `paperless.url` | `http://paperless:8000` | Paperless-Adresse |
 | `paperless.token` | leer | API-Token (geheim) |
 | `paperless.checksum_file` | `checksums.json` | Upload-Status, liegt in `storage_json.output_dir` |
-
-Hinweis: Ohne Anpassung ergeben die Defaults den verschachtelten Pfad
-`output/json/output/documents` – deshalb die Empfehlungen in der Vorlage.
 
 ## Paperless-ngx
 
@@ -95,12 +116,15 @@ Hinweis: Ohne Anpassung ergeben die Defaults den verschachtelten Pfad
    - `top` – TOP-Nummer und -Titel
    - `dokumentenname` – RIS-Dokument-ID + Titel (Grundlage für die Duplikatsuche)
 3. `paperless.enabled: true` setzen. Als Erstelldatum wird das Sitzungsdatum gesetzt.
+4. `paperless.url` muss **aus dem Container** erreichbar sein: LAN-IP der NAS (`http://<ip>:8000`) oder –
+   bei einem Containernamen wie `http://paperless:8000` – das Netzwerk des Paperless-Projekts in
+   `docker-compose.yml` einbinden (auskommentierter Block `networks`).
 
 Fehlt ein Feld, wird es beim Upload ausgelassen (ohne Fehler).
 
 ### Prüfwerkzeuge
 
-Aus `scraper/` bzw. im Container (`docker compose exec scraper …`):
+Aus `scraper/` oder per Docker (siehe Einzelaufrufe):
 
 ```bash
 # Einträge aus checksums.json gegen Paperless prüfen und Fehlendes nachladen
@@ -111,26 +135,13 @@ python paperless_recheck.py --filter-status error      # ok | error | all
 python paperless_check_single.py --doc-id 12345
 ```
 
-## MongoDB – nötig?
-
-**Nein.** Die Mongo-Ablage ist eine reine Zusatzkopie (Collections `sessions`, `tops`,
-`vorlagen`, `documents`); weder der Scraper noch die Paperless-Werkzeuge lesen daraus –
-die Duplikaterkennung läuft über `checksums.json`. Sie ist standardmäßig deaktiviert.
-
-Der Dienst `mongo` steht deshalb im Compose-Profil `mongo` und startet nicht mehr automatisch.
-Wer ihn doch nutzen will:
-
-```bash
-# in config/runtime.yml: storage_mongo.enabled: true
-docker compose --profile mongo up -d
-```
-
 ## Bekannte Einschränkungen
 
 - Keine Tests; Selektoren sind auf das SessionNet-Standardlayout abgestimmt.
 - Sitzungs-IDs werden linear abgefragt – Bereich eng halten, um das RIS nicht unnötig zu belasten.
-- `restart: unless-stopped` + `scraper.interval < 0` führt zu sofortigem Neustart; für Einmal-Läufe `docker compose run --rm` nutzen.
-- `paperless_uploader.py`, `temp_patch_paperless.py` und `entrypoint.sh` sind Altlasten und werden nicht verwendet.
+- `--recent` setzt voraus, dass Sitzungs-IDs mit der Zeit steigen; Sitzungen weit unterhalb der höchsten bekannten ID
+  werden nur bei `update.sh voll` erneut geprüft.
+- `paperless_uploader.py` und `temp_patch_paperless.py` sind Altlasten und werden nicht verwendet.
 
 ## Lizenz
 

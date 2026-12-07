@@ -1,3 +1,6 @@
+import argparse
+import glob
+import sys
 import time
 import logging
 import os
@@ -397,10 +400,32 @@ def scrape_session(sid):
 # RUNNER
 # =========================
 
-def run():
+def known_session_ids():
+    """IDs aller bereits gespeicherten Sitzungen (session_<SID>.json im JSON-Ausgabeordner)."""
+    out_dir = config["storage_json"].get("output_dir", "output")
+    ids = []
+    for path in glob.glob(os.path.join(out_dir, "session_*.json")):
+        m = re.search(r"session_(\d+)\.json$", path)
+        if m:
+            ids.append(int(m.group(1)))
+    return ids
 
-    start = SESSION_RANGE["start"]
-    end = SESSION_RANGE["end"]
+
+def recent_range(lookback, ahead):
+    """Bereich rund um die höchste bekannte Sitzungs-ID: erneut prüfen (neue Dokumente,
+    Protokolle) und nach vorn tasten (neu angelegte Sitzungen). Ohne Bestand: Config-Bereich."""
+    ids = known_session_ids()
+    if not ids:
+        log.info("No stored sessions found, using configured range")
+        return SESSION_RANGE["start"], SESSION_RANGE["end"]
+    last = max(ids)
+    return max(1, last - lookback), last + ahead + 1
+
+
+def run(start=None, end=None):
+
+    start = SESSION_RANGE["start"] if start is None else start
+    end = SESSION_RANGE["end"] if end is None else end
 
     log.info("Starting scraping run: sessions %s-%s", start, end)
 
@@ -468,25 +493,48 @@ def run():
     )
 
 
-def main():
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description="SessionNet-RIS auslesen und optional nach Paperless-ngx hochladen.")
+    p.add_argument("--once", action="store_true",
+                   help="genau ein Durchlauf, scraper.interval wird ignoriert (für Cron/Aufgabenplanung)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--sessions", nargs=2, type=int, metavar=("START", "END"),
+                   help="Sitzungs-IDs START <= ID < END statt ranges.sessions")
+    g.add_argument("--recent", nargs="?", const="20:30", metavar="ZURUECK:VORAUS",
+                   help="nur rund um die höchste gespeicherte Sitzung, Standard 20:30")
+    return p.parse_args(argv)
 
+
+def main(argv=None):
+
+    args = parse_args(argv)
     log.info("RIS scraper started")
 
     while True:
 
+        if args.sessions:
+            start, end = args.sessions
+        elif args.recent:
+            back, _, ahead = args.recent.partition(":")
+            start, end = recent_range(int(back), int(ahead or 30))
+        else:
+            start, end = None, None
+
         try:
-            run()
+            run(start, end)
 
         except Exception:
             log.exception("Fatal error during run")
+            if args.once:
+                return 1
 
-        if SCRAPE_INTERVAL < 0:
-            log.info("SCRAPE_INTERVAL is negative, exiting after one run")
-            break
+        if args.once or SCRAPE_INTERVAL < 0:
+            log.info("Single run finished, exiting")
+            return 0
 
         log.info("Sleeping %s seconds", SCRAPE_INTERVAL)
         time.sleep(SCRAPE_INTERVAL)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

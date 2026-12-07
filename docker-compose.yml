@@ -1,29 +1,21 @@
+# risextractor – Abruf-Container
+#   Läuft nur auf Aufruf (Aufgabenplanung -> update.sh). Der Code unter ./scraper wird
+#   eingebunden, Änderungen daran wirken also ohne Neubau des Images.
+#   Einstellungen: config/runtime.yml (Vorlage: config/runtime.yml.template).
 services:
-
-  scraper:
+  risextractor:
     build: ./scraper
-    container_name: ris_scraper
-    restart: unless-stopped
+    image: risextractor:latest
     volumes:
-      # Laufzeit-Einstellungen (aus config/runtime.yml.template erzeugen)
-      - ./config/runtime.yml:/config/runtime.yml:ro
-      # Ergebnisse: Sitzungs-JSON, Dokumente, checksums.json
-      # (Pfad passend zu storage_json.output_dir = "output")
+      - ./scraper:/app/scraper:ro
+      - ./config:/app/config:ro
+      # Ergebnisse: session_<SID>.json, documents/, checksums.json
       - ./output:/app/output
+    # paperless.url muss aus dem Container erreichbar sein: entweder per LAN-IP
+    # (http://<nas-ip>:8000) oder per Containername im Netz des Paperless-Projekts:
+    # networks: [paperless]
 
-  # Optional und standardmäßig AUS: wird von nichts gelesen, nur Zusatzablage.
-  # Start nur mit:  docker compose --profile mongo up -d
-  # und zusätzlich storage_mongo.enabled: true in config/runtime.yml.
-  mongo:
-    image: mongo:7
-    container_name: ris_mongo
-    restart: unless-stopped
-    profiles: ["mongo"]
-    # Kein veröffentlichter Port: nur im Compose-Netz als "mongo" erreichbar.
-    # ports:
-    #   - "127.0.0.1:27017:27017"
-    volumes:
-      - mongo_data:/data/db
-
-volumes:
-  mongo_data:
+# networks:
+#   paperless:
+#     external: true
+#     name: <netzwerk-des-paperless-projekts>   # docker network ls

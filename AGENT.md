@@ -2,35 +2,39 @@
 
 risextractor liest Sitzungen, Tagesordnungspunkte (TOPs) und Dokumente aus einem
 **SessionNet**-Ratsinformationssystem (RIS), legt sie als JSON/PDF ab und lädt die
-Dokumente optional nach **Paperless-ngx** hoch. Python 3.11, läuft als Docker-Container.
+Dokumente optional nach **Paperless-ngx** hoch. Python 3.11, Betrieb als Docker-Container,
+der per `update.sh` (aus cron o. ä.) je Lauf gestartet wird und danach endet.
 
 ## Aufbau
 
 ```
-docker-compose.yml          Dienst "scraper" (+ optional "mongo", Profil "mongo")
+update.sh                   Aufruf für cron / Planer (flock-Sperre, Log update.log)
+docker-compose.yml          Dienst "risextractor"; bindet ./scraper (ro), ./config (ro), ./output ein
 config/runtime.yml.template Vorlage für config/runtime.yml (Doku aller Einstellungen)
 config/runtime.yml          echte Einstellungen inkl. Paperless-Token – gitignored, NIE lesen/ausgeben
+output/                     Ergebnisse (gitignored): session_<SID>.json, documents/, checksums.json
 scraper/
-  scraper.py                Hauptprogramm: Endlosschleife run() → sleep(interval)
+  Dockerfile                nur Laufzeit (Requirements); Code kommt per Volume
+  scraper.py                Hauptprogramm; CLI: --once, --sessions START END, --recent [ZURÜCK:VORAUS]
   scraper_config.py         lädt defaults.yml + ../config/runtime.yml (relativ zum CWD!), merged rekursiv
   defaults.yml              Standardwerte
   url_helpers.py            fetch() (GET, None bei Fehler), extract_param()
   storage_base.py           dispatch(method, ...) an alle aktiven Storages
-  storage_init.py           baut Storages aus Config (JSON; Mongo lazy importiert)
+  storage_init.py           baut Storages aus Config (derzeit nur JSON)
   storage_json.py           schreibt session_<SID>.json
-  storage_mongo.py          optionale Mongo-Ablage (upsert)
   paperless_uploader_new.py AKTIVER Uploader (Prüfsummen, Status ok/error, Custom Fields)
   paperless_uploader.py     alter Uploader – nicht mehr importiert
   paperless_recheck.py      CLI: checksums.json gegen Paperless prüfen, Fehlende nachladen (--dry-run, --filter-status)
   paperless_check_single.py CLI: einzelne RIS-Dokument-ID in Paperless suchen (--doc-id)
   temp_patch_paperless.py   Einmal-Patchskript (Altlast)
-  entrypoint.sh             Altlast, ruft nicht existierendes main.py auf – unbenutzt
   getHttpHeaders.ps1        Hilfsskript zum Ansehen von HTTP-Headern
+  documents/                alte Downloads aus früherer Ablage (gitignored)
 ```
 
 ## Ablauf eines Durchlaufs
 
-Für jede Sitzungs-ID `sid` in `range(ranges.sessions.start, end)`:
+Sitzungsbereich: `--sessions` > `--recent` (höchste ID aus `output/session_*.json` − ZURÜCK bis + VORAUS)
+> `ranges.sessions` aus der Config. Für jede Sitzungs-ID `sid`:
 1. `si0050.asp?__ksinr=<sid>` laden; Überschrift „SessionNet Fehlermeldung“ ⇒ überspringen.
 2. TOP-Liste `si0057.asp?__ksinr=<sid>` (CSS `.smc-t-r-l`, `.tofnum`, `.tolink`), je TOP die
    Vorlagenseite (`__kvonr`) laden und `getfile.asp`-Links sammeln.
@@ -39,33 +43,40 @@ Für jede Sitzungs-ID `sid` in `range(ranges.sessions.start, end)`:
 4. Paperless: SHA-256 → nur hochladen, wenn neu/geändert/zuletzt fehlgeschlagen; Status in `checksums.json`.
 5. `dispatch("store_session", …)` an alle Storages. Am Ende Zähler loggen.
 
+Ohne `--once` läuft `scraper.py` endlos mit Pause `scraper.interval` (negativ = ein Lauf).
+
 ## Wichtige Eigenheiten
 
-- **Arbeitsverzeichnis:** lokal immer aus `scraper/` starten (`python scraper.py`); im Container ist es `/app`
-  und `/config/runtime.yml` ist gemountet.
+- **Arbeitsverzeichnis** ist `scraper/` (lokal) bzw. `/app/scraper` (Container). Alle Pfade in der Config sind
+  relativ dazu; `../output` ist in beiden Fällen `<Projekt>/output`.
 - `scraper.output_dir` ist **relativ zu** `storage_json.output_dir`; `checksums.json` liegt in `storage_json.output_dir`.
-- `ranges.sessions.end` ist exklusiv. `scraper.interval < 0` ⇒ ein Durchlauf, dann Ende.
+- `ranges.sessions.end` ist exklusiv.
+- `--recent` braucht `storage_json.enabled: true` (liest die `session_*.json`).
 - Paperless-Custom-Fields werden über ihren **Namen** gefunden: `sitzungsname`, `top`, `dokumentenname`
   (Werte ≤ 128 Zeichen). `dokumentenname` beginnt mit der RIS-Dokument-ID – darauf bauen die Prüfskripte auf.
-- MongoDB ist **nicht nötig**: nichts liest daraus, `storage_mongo.enabled` ist standardmäßig `false`.
-  `pymongo` wird nur importiert, wenn Mongo aktiviert ist.
+- MongoDB wurde entfernt (wurde nie gelesen). Nicht wieder einführen ohne Rückfrage.
+- Der Container hat `scraper/` nur lesend eingebunden; `PYTHONDONTWRITEBYTECODE=1` ist gesetzt.
+- `update.sh` läuft unter Linux: LF-Zeilenenden (`.gitattributes`), Bash, kein GNU-Spezialkram außer `flock`.
 - Konfigurationsschlüssel neu/geändert ⇒ `scraper/defaults.yml` **und** `config/runtime.yml.template`
-  (mit Kommentar) **und** README anpassen.
+  (mit Kommentar) **und** README anpassen. Neue `update.sh`-Modi ⇒ Kopfkommentar + README-Tabelle.
 
 ## Regeln
 
 - Keine Zugangsdaten ins Repo: `config/runtime.yml`, `.env`, `scraper/runtime.yml` sind gitignored.
   Inhalte nicht ausgeben; zum Nachsehen nur Schlüssel mit maskierten Werten anzeigen.
+- Keine persönlichen Adressen/Hostnamen ins Repo; Beispiele generisch halten.
 - Heruntergeladene Daten (`output/`, `scraper/documents/`) nicht einchecken.
-- Das RIS ist ein fremder Produktivserver: Testläufe mit engem `ranges.sessions`-Bereich, keine
+- Das RIS ist ein fremder Produktivserver: Testläufe mit `--sessions` auf wenige IDs begrenzen, keine
   parallelen Requests einbauen.
-- Paperless-Uploads sind nach außen wirksam – Prüfskripte zuerst mit `--dry-run` ausführen.
+- Paperless-Uploads sind nach außen wirksam – zum Testen `paperless.enabled: false` in einer Test-Config,
+  Prüfskripte zuerst mit `--dry-run`.
 - Commits: kleine, beschreibende Commits; Branch `main`, Remote `origin` = github.com/GPSHansl/risextractor.
 
 ## Prüfen
 
 Es gibt keine Tests. Mindestens:
 ```
-cd scraper && python -c "import scraper_config, storage_init, paperless_uploader_new"
-docker build -t risextractor ./scraper
+cd scraper && python scraper.py --help
+docker compose build && docker compose run --rm risextractor --help
+bash -n update.sh
 ```
