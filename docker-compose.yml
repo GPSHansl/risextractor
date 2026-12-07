@@ -1,16 +1,22 @@
 # risextractor – Abruf-Container
 #   Läuft nur auf Aufruf (Aufgabenplanung -> update.sh). Der Code ist fest im Image;
 #   update.sh baut es vor jedem Lauf (nur bei Änderungen wirklich neu).
-#   Einstellungen: config/runtime.yml (Vorlage: config/runtime.yml.template).
+#   Einstellungen kommen aus der Datei .env (Vorlage: .env.example).
 services:
   risextractor:
     build: ./scraper
     image: risextractor:latest
+    environment:
+      RIS_BASE_URL: ${RIS_BASE_URL:?RIS_BASE_URL fehlt in .env}
+      RIS_SESSION_START: ${RIS_SESSION_START:-1}
+      RIS_SESSION_END: ${RIS_SESSION_END:-1000}
+      RIS_REQUEST_TIMEOUT: ${RIS_REQUEST_TIMEOUT:-30}
+      PL_URL: ${PL_URL:-}
+      PL_TOKEN: ${PL_TOKEN:-}
     volumes:
-      - ./config:/app/config:ro
       # Ergebnisse: session_<SID>.json, documents/, checksums.json
-      - ./output:/app/output
-    # paperless.url muss aus dem Container erreichbar sein: entweder per LAN-IP
+      - ${RIS_DATA_DIR:-./output}:/data
+    # PL_URL muss aus dem Container erreichbar sein: entweder per LAN-IP
     # (http://<nas-ip>:8000) oder per Containername im Netz des Paperless-Projekts:
     # networks: [paperless]
 

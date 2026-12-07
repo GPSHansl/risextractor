@@ -28,16 +28,16 @@ output/
         ├── 0549_20260323_002487_Vorlage.pdf     <SID>_<Datum>_<TOP-ID>_<Originalname>
         └── 0549_20260323_002487_Vorlage.json    Metadaten (Gremium, TOP, URLs …)
 ```
-`output/` liegt im Projektordner (lokal wie im Container).
+`output/` ist der Host-Ordner aus `RIS_DATA_DIR` (Standard `./output`), im Container `/data`.
 
 ## Einrichtung mit Docker
 
 1. Projekt auf den Docker-Host bringen (`git clone` oder Ordner kopieren).
-2. `config/runtime.yml` aus [`config/runtime.yml.template`](config/runtime.yml.template) anlegen und
-   ausfüllen – mindestens `ris.base_url` und `ranges.sessions`, für Paperless `paperless.*`.
+2. `.env` aus [`.env.example`](.env.example) anlegen und ausfüllen – mindestens `RIS_BASE_URL`
+   und `RIS_SESSION_START`/`RIS_SESSION_END`, für Paperless `PL_URL` und `PL_TOKEN`.
 3. **Image bauen**: `docker compose build` (optional – `update.sh` baut es bei Bedarf selbst
    und startet den Container je Lauf).
-4. **Erstbefüllung**: `bash update.sh voll` – arbeitet den ganzen Bereich `ranges.sessions` ab.
+4. **Erstbefüllung**: `bash update.sh voll` – arbeitet den ganzen Bereich `RIS_SESSION_START`..`RIS_SESSION_END` ab.
 5. **Regelmäßig** per cron o. ä. als Benutzer mit Docker-Rechten, z. B. täglich 05:30:
    ```bash
    bash /pfad/zu/risextractor/update.sh
@@ -52,11 +52,12 @@ Ausgaben stehen in `update.log` (auf 5000 Zeilen gekürzt). Eine `flock`-Sperre 
 |---|---|
 | `update.sh` | nur rund um die höchste gespeicherte Sitzung: 20 IDs zurück (neue Dokumente, Protokolle), 30 voraus (neu angelegte Sitzungen) |
 | `update.sh 40:60` | dito mit eigenem Fenster `ZURÜCK:VORAUS` |
-| `update.sh voll` | ganzer Bereich `ranges.sessions` aus `config/runtime.yml` |
+| `update.sh voll` | ganzer Bereich `RIS_SESSION_START` ≤ ID < `RIS_SESSION_END` aus `.env` |
 | `update.sh 540 560` | Sitzungs-IDs 540 ≤ ID < 560 |
 | `update.sh recheck` | fehlgeschlagene Paperless-Uploads gegen Paperless prüfen und nachladen |
 
-Der Code ist fest im Image; eingebunden werden nur `config/` (lesend) und `output/`.
+Der Code ist fest im Image; eingebunden wird nur der Ablageordner (`RIS_DATA_DIR` → `/data`),
+Einstellungen kommen als Umgebungsvariablen aus `.env`.
 `update.sh` führt vor jedem Lauf `docker compose build -q` aus: Nach einem `git pull` läuft
 automatisch die neue Version, ohne Änderungen greift der Build-Cache.
 Bei Einzelaufrufen per `docker compose run` nach Code-Änderungen vorher `docker compose build`.
@@ -65,8 +66,8 @@ Bei Einzelaufrufen per `docker compose run` nach Code-Änderungen vorher `docker
 
 ```bash
 docker compose run --rm risextractor --sessions 549 550
-docker compose run --rm --entrypoint python risextractor /app/scraper/paperless_recheck.py --dry-run
-docker compose run --rm --entrypoint python risextractor /app/scraper/paperless_check_single.py --doc-id 12345
+docker compose run --rm --entrypoint python risextractor /app/paperless_recheck.py --dry-run
+docker compose run --rm --entrypoint python risextractor /app/paperless_check_single.py --doc-id 12345
 ```
 
 ## Lokal ohne Docker
@@ -76,11 +77,12 @@ cd scraper
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python scraper.py --recent             # wie update.sh
-python scraper.py                      # ganzer Bereich ranges.sessions (wie update.sh voll)
+python scraper.py                      # ganzer Bereich (wie update.sh voll)
 ```
 
-Die Skripte müssen aus `scraper/` gestartet werden: Sie lesen `defaults.yml` und
-`../config/runtime.yml` relativ zum aktuellen Verzeichnis; Ausgaben landen in `output/` im Projektordner.
+Die `.env` im Projektordner wird automatisch gelesen (schon gesetzte Umgebungsvariablen haben
+Vorrang). Ausgaben landen in `RIS_OUTPUT_DIR`, Standard `../output` relativ zu `scraper/`,
+also `output/` im Projektordner – Skripte deshalb aus `scraper/` starten.
 
 Jeder Aufruf ist genau ein Durchlauf; einen eingebauten Dauerbetrieb gibt es nicht.
 Optionen von `scraper.py`: `--sessions START END`,
@@ -88,37 +90,31 @@ Optionen von `scraper.py`: `--sessions START END`,
 
 ## Konfiguration
 
-Zwei Ebenen, rekursiv zusammengeführt:
+Alles über Umgebungsvariablen, gesammelt in `.env` (nicht im Git, enthält den Token).
+Vorlage mit Erklärungen: [`.env.example`](.env.example).
 
-| Datei | Zweck | Im Git |
+| Variable | Default | Bedeutung |
 |---|---|---|
-| `scraper/defaults.yml` | Standardwerte | ja |
-| `config/runtime.yml` | eigene Einstellungen, überschreibt Defaults, enthält den Paperless-Token | **nein** |
+| `RIS_BASE_URL` | – (Pflicht) | Basis-URL des SessionNet (`/` am Ende wird ergänzt) |
+| `RIS_SESSION_START` / `RIS_SESSION_END` | 1 / 1000 | Sitzungs-IDs START ≤ ID < END (für `update.sh voll`) |
+| `RIS_REQUEST_TIMEOUT` | 30 | HTTP-Timeout in Sekunden |
+| `RIS_DATA_DIR` | `./output` | Host-Ordner für die Ergebnisse, im Container `/data` (nur docker-compose) |
+| `RIS_OUTPUT_DIR` | `../output` (Container: `/data`) | Ablageordner aus Sicht des Programms – nur für lokale Läufe ändern |
+| `PL_URL` | leer | Paperless-Adresse; leer = kein Upload |
+| `PL_TOKEN` | leer | Paperless-API-Token (geheim); leer = kein Upload |
 
-Alle Schlüssel mit Erklärung stehen in [`config/runtime.yml.template`](config/runtime.yml.template). Überblick:
-
-| Schlüssel | Default | Bedeutung |
-|---|---|---|
-| `ris.base_url` | – (Pflicht) | Basis-URL des SessionNet, mit `/` am Ende |
-| `ranges.sessions.start` / `.end` | 1 / 1000 | Sitzungs-IDs `start` ≤ ID < `end` (für `update.sh voll`) |
-| `scraper.request_timeout` | 30 | HTTP-Timeout in Sekunden |
-| `scraper.output_dir` | `documents` | Dokumentablage, **relativ zu** `storage_json.output_dir` |
-| `storage_json.enabled` | true | `session_<SID>.json` schreiben (nötig für `--recent`) |
-| `storage_json.output_dir` | `../output` | Basisverzeichnis für alle Ergebnisse |
-| `paperless.enabled` | false | Upload nach Paperless-ngx |
-| `paperless.url` | `http://paperless:8000` | Paperless-Adresse |
-| `paperless.token` | leer | API-Token (geheim) |
-| `paperless.checksum_file` | `checksums.json` | Upload-Status, liegt in `storage_json.output_dir` |
+Feste Namen im Ablageordner: `documents/`, `checksums.json`, `session_<SID>.json`.
 
 ## Paperless-ngx
 
-1. In Paperless einen Benutzer mit Upload-Recht anlegen und dessen API-Token in `paperless.token` eintragen.
+1. In Paperless einen Benutzer mit Upload-Recht anlegen und dessen API-Token in `PL_TOKEN` eintragen.
 2. Drei benutzerdefinierte Felder vom Typ **Text** anlegen, Namen exakt so:
    - `sitzungsname` – Gremium, Sitzungsname, Überschrift
    - `top` – TOP-Nummer und -Titel
    - `dokumentenname` – RIS-Dokument-ID + Titel (Grundlage für die Duplikatsuche)
-3. `paperless.enabled: true` setzen. Als Erstelldatum wird das Sitzungsdatum gesetzt.
-4. `paperless.url` muss **aus dem Container** erreichbar sein: LAN-IP der NAS (`http://<ip>:8000`) oder –
+3. `PL_URL` setzen – der Upload ist aktiv, sobald `PL_URL` und `PL_TOKEN` gefüllt sind.
+   Als Erstelldatum wird das Sitzungsdatum gesetzt.
+4. `PL_URL` muss **aus dem Container** erreichbar sein: LAN-IP der NAS (`http://<ip>:8000`) oder –
    bei einem Containernamen wie `http://paperless:8000` – das Netzwerk des Paperless-Projekts in
    `docker-compose.yml` einbinden (auskommentierter Block `networks`).
 

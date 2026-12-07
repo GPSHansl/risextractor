@@ -1,5 +1,4 @@
-# Build-Kontext klein halten: nur Code, Defaults und requirements.txt
+# Build-Kontext klein halten: nur Code und requirements.txt
 *
 !*.py
-!defaults.yml
 !requirements.txt

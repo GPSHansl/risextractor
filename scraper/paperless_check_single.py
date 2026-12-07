@@ -145,7 +145,7 @@ def check_document_id(doc_id: str) -> int:
     pl_cfg = cfg.get("paperless", {})
 
     if not pl_cfg.get("enabled", False):
-        log.error("Paperless is disabled in config. Set paperless.enabled: true.")
+        log.error("Paperless ist nicht konfiguriert: PL_URL und PL_TOKEN setzen.")
         return 2
 
     base_url = pl_cfg.get("url", "http://paperless:8000")

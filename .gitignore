@@ -207,8 +207,10 @@ marimo/_lsp/
 __marimo__/
 scraper/documents/
 scraper/.vscode/settings.json
-config/runtime.yml
+config/
 scraper/runtime.yml
 output/
 *.log
 *.log.tmp
+.env.*
+!.env.example

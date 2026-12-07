@@ -186,7 +186,7 @@ def run(dry_run: bool = False, filter_status: str = "error"):
     pl_cfg = config.get("paperless", {})
 
     if not pl_cfg.get("enabled", False):
-        log.error("Paperless is not enabled in configuration.  Set paperless.enabled: true.")
+        log.error("Paperless ist nicht konfiguriert: PL_URL und PL_TOKEN setzen.")
         sys.exit(1)
 
     base_url  = pl_cfg.get("url", "http://paperless:8000")

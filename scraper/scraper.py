@@ -421,7 +421,7 @@ def recent_range(lookback, ahead):
     Protokolle) und nach vorn tasten (neu angelegte Sitzungen). Ohne Bestand: Config-Bereich."""
     ids = known_session_ids()
     if not ids:
-        log.info("No stored sessions found, using configured range")
+        log.info("No stored sessions found, using RIS_SESSION_START..RIS_SESSION_END")
         return SESSION_RANGE["start"], SESSION_RANGE["end"]
     last = max(ids)
     return max(1, last - lookback), last + ahead + 1
@@ -504,7 +504,7 @@ def parse_args(argv=None):
                     "Regelmäßige Läufe plant man außen (update.sh / Aufgabenplanung).")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--sessions", nargs=2, type=int, metavar=("START", "END"),
-                   help="Sitzungs-IDs START <= ID < END statt ranges.sessions")
+                   help="Sitzungs-IDs START <= ID < END statt RIS_SESSION_START/RIS_SESSION_END")
     g.add_argument("--recent", nargs="?", const="20:30", metavar="ZURUECK:VORAUS",
                    help="nur rund um die höchste gespeicherte Sitzung, Standard 20:30")
     return p.parse_args(argv)

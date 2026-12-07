@@ -9,15 +9,14 @@ der per `update.sh` (aus cron o. ä.) je Lauf gestartet wird und danach endet.
 
 ```
 update.sh                   Aufruf für cron / Planer (flock-Sperre, Log update.log)
-docker-compose.yml          Dienst "risextractor"; Code fest im Image, bindet nur ./config (ro) und ./output ein
-config/runtime.yml.template Vorlage für config/runtime.yml (Doku aller Einstellungen)
-config/runtime.yml          echte Einstellungen inkl. Paperless-Token – gitignored, NIE lesen/ausgeben
+docker-compose.yml          Dienst "risextractor"; Code fest im Image, Env aus .env, Volume RIS_DATA_DIR -> /data
+.env.example                Vorlage + Doku aller Einstellungen (Umgebungsvariablen)
+.env                        echte Einstellungen inkl. PL_TOKEN – gitignored, NIE lesen/ausgeben
 output/                     Ergebnisse (gitignored): session_<SID>.json, documents/, checksums.json
 scraper/
-  Dockerfile                Image inkl. Code (.dockerignore: nur *.py, defaults.yml, requirements.txt)
+  Dockerfile                Image inkl. Code nach /app (.dockerignore: nur *.py, requirements.txt), ENV RIS_OUTPUT_DIR=/data
   scraper.py                Hauptprogramm; genau EIN Durchlauf je Aufruf; CLI: --sessions START END, --recent [ZURÜCK:VORAUS]
-  scraper_config.py         lädt defaults.yml + ../config/runtime.yml (relativ zum CWD!), merged rekursiv
-  defaults.yml              Standardwerte
+  scraper_config.py         baut das Config-Dict aus Umgebungsvariablen (lokal zusätzlich <Projekt>/.env)
   url_helpers.py            fetch() (GET, None bei Fehler), extract_param()
   storage_base.py           dispatch(method, ...) an alle aktiven Storages
   storage_init.py           baut Storages aus Config (derzeit nur JSON)
@@ -34,12 +33,12 @@ scraper/
 ## Ablauf eines Durchlaufs
 
 Sitzungsbereich: `--sessions` > `--recent` (höchste ID aus `output/session_*.json` − ZURÜCK bis + VORAUS)
-> `ranges.sessions` aus der Config. Für jede Sitzungs-ID `sid`:
+> `RIS_SESSION_START`..`RIS_SESSION_END`. Für jede Sitzungs-ID `sid`:
 1. `si0050.asp?__ksinr=<sid>` laden; Überschrift „SessionNet Fehlermeldung“ ⇒ überspringen.
 2. TOP-Liste `si0057.asp?__ksinr=<sid>` (CSS `.smc-t-r-l`, `.tofnum`, `.tolink`), je TOP die
    Vorlagenseite (`__kvonr`) laden und `getfile.asp`-Links sammeln.
 3. Dokumente der Sitzung + TOPs zusammenführen (dedupliziert nach `id`), herunterladen nach
-   `<storage_json.output_dir>/<scraper.output_dir>/<SID4>_<JJJJMMTT>/`, je Datei eine Metadaten-`.json`.
+   `<RIS_OUTPUT_DIR>/documents/<SID4>_<JJJJMMTT>/`, je Datei eine Metadaten-`.json`.
 4. Paperless: SHA-256 → nur hochladen, wenn neu/geändert/zuletzt fehlgeschlagen; Status in `checksums.json`.
 5. `dispatch("store_session", …)` an alle Storages. Am Ende Zähler loggen.
 
@@ -48,29 +47,32 @@ Regelmäßigkeit kommt nur von außen (`update.sh` + Aufgabenplanung). Nicht wie
 
 ## Wichtige Eigenheiten
 
-- **Arbeitsverzeichnis** ist `scraper/` (lokal) bzw. `/app/scraper` (Container). Alle Pfade in der Config sind
-  relativ dazu; `../output` ist in beiden Fällen `<Projekt>/output`.
-- `scraper.output_dir` ist **relativ zu** `storage_json.output_dir`; `checksums.json` liegt in `storage_json.output_dir`.
-- `ranges.sessions.end` ist exklusiv.
-- `--recent` braucht `storage_json.enabled: true` (liest die `session_*.json`).
+- **Konfiguration nur über Umgebungsvariablen** (keine YAML-Dateien mehr): `RIS_BASE_URL` (Pflicht),
+  `RIS_SESSION_START`/`_END`, `RIS_REQUEST_TIMEOUT`, `RIS_OUTPUT_DIR`, `PL_URL`, `PL_TOKEN`; `RIS_DATA_DIR`
+  nur für docker-compose (Host-Pfad). `scraper_config.load_config()` liefert intern weiter das alte Dict
+  (`ris`, `ranges`, `scraper`, `storage_json`, `paperless`), damit der übrige Code unverändert bleibt.
+- Paperless ist aktiv, sobald `PL_URL` und `PL_TOKEN` gesetzt sind.
+- Ablageordner: Container fest `/data`; lokal Standard `../output` relativ zu `scraper/`. Darin feste Namen
+  `documents/`, `checksums.json`, `session_<SID>.json` (`--recent` liest diese).
+- `RIS_SESSION_END` ist exklusiv.
 - Paperless-Custom-Fields werden über ihren **Namen** gefunden: `sitzungsname`, `top`, `dokumentenname`
   (Werte ≤ 128 Zeichen). `dokumentenname` beginnt mit der RIS-Dokument-ID – darauf bauen die Prüfskripte auf.
 - MongoDB wurde entfernt (wurde nie gelesen). Nicht wieder einführen ohne Rückfrage.
 - Code ist fest im Image (kein Volume auf `scraper/`, nicht wieder einführen). `update.sh` baut vor jedem Lauf
   (`docker compose build -q`). Neue Dateien, die im Container gebraucht werden ⇒ `.dockerignore`/`COPY` prüfen.
 - `update.sh` läuft unter Linux: LF-Zeilenenden (`.gitattributes`), Bash, kein GNU-Spezialkram außer `flock`.
-- Konfigurationsschlüssel neu/geändert ⇒ `scraper/defaults.yml` **und** `config/runtime.yml.template`
-  (mit Kommentar) **und** README anpassen. Neue `update.sh`-Modi ⇒ Kopfkommentar + README-Tabelle.
+- Variable neu/geändert ⇒ `scraper_config.py` **und** `docker-compose.yml` (environment) **und**
+  `.env.example` (mit Kommentar) **und** README-Tabelle anpassen. Neue `update.sh`-Modi ⇒ Kopfkommentar + README-Tabelle.
 
 ## Regeln
 
-- Keine Zugangsdaten ins Repo: `config/runtime.yml`, `.env`, `scraper/runtime.yml` sind gitignored.
+- Keine Zugangsdaten ins Repo: `.env`, `.env.*` (außer `.env.example`), `config/`, `scraper/runtime.yml` sind gitignored.
   Inhalte nicht ausgeben; zum Nachsehen nur Schlüssel mit maskierten Werten anzeigen.
 - Keine persönlichen Adressen/Hostnamen ins Repo; Beispiele generisch halten.
 - Heruntergeladene Daten (`output/`, `scraper/documents/`) nicht einchecken.
 - Das RIS ist ein fremder Produktivserver: Testläufe mit `--sessions` auf wenige IDs begrenzen, keine
   parallelen Requests einbauen.
-- Paperless-Uploads sind nach außen wirksam – zum Testen `paperless.enabled: false` in einer Test-Config,
+- Paperless-Uploads sind nach außen wirksam – zum Testen `PL_TOKEN` leer lassen (eigene Test-`.env`),
   Prüfskripte zuerst mit `--dry-run`.
 - Commits: kleine, beschreibende Commits; Branch `main`, Remote `origin` = github.com/GPSHansl/risextractor.
 
