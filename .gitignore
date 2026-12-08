@@ -208,7 +208,6 @@ __marimo__/
 scraper/documents/
 scraper/.vscode/settings.json
 config/
-scraper/runtime.yml
 output/
 *.log
 *.log.tmp
