@@ -50,6 +50,10 @@ fi
   echo "===== $(date '+%F %T') start: ${ARGS[*]}"
   # Image aktualisieren: Standard = fertiges Image von ghcr.io holen;
   # RIS_BUILD=1 (in .env oder Umgebung) = aus dem geklonten Code selbst bauen.
+  if [ "$BUILD" = 1 ] && [ ! -f scraper/Dockerfile ]; then
+    echo "Hinweis: RIS_BUILD=1, aber ./scraper fehlt (kein geklontes Repo) – lade stattdessen das fertige Image"
+    BUILD=0
+  fi
   if [ "$BUILD" = 1 ]; then
     $DC build -q risextractor
     prep=$?
