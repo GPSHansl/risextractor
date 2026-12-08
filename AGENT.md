@@ -17,7 +17,7 @@ docker-compose.yml          Dienst "risextractor"; Image ghcr.io/gpshansl/risext
 output/                     Ergebnisse (gitignored): session_<SID>.json, documents/, checksums.json
 scraper/
   Dockerfile                Image inkl. Code nach /app (.dockerignore: nur *.py, requirements.txt), ENV RIS_OUTPUT_DIR=/data
-  scraper.py                Hauptprogramm; genau EIN Durchlauf je Aufruf; CLI: --sessions START END, --recent [ZURÜCK:VORAUS]
+  scraper.py                Hauptprogramm; genau EIN Durchlauf je Aufruf; CLI: --sessions START END, --recent [TAGE:NUMMERN]
   scraper_config.py         baut das Config-Dict aus Umgebungsvariablen (lokal zusätzlich <Projekt>/.env)
   url_helpers.py            fetch() (GET, None bei Fehler), extract_param()
   storage_base.py           dispatch(method, ...) an alle aktiven Storages
@@ -34,7 +34,8 @@ scraper/
 
 ## Ablauf eines Durchlaufs
 
-Sitzungsbereich: `--sessions` > `--recent` (höchste ID aus `output/session_*.json` − ZURÜCK bis + VORAUS)
+Sitzungsbereich: `--sessions` > `--recent` (aus `output/session_*.json`: kleinste SID mit `sidat` ≥ heute − RIS_RECENT_DAYS
+bis höchste SID + RIS_LOOKAHEAD; ohne Bestand Erstbefüllungsbereich)
 > `RIS_SESSION_START`..`RIS_SESSION_END`. Für jede Sitzungs-ID `sid`:
 1. `si0050.asp?__ksinr=<sid>` laden; Überschrift „SessionNet Fehlermeldung“ ⇒ überspringen.
 2. TOP-Liste `si0057.asp?__ksinr=<sid>` (CSS `.smc-t-r-l`, `.tofnum`, `.tolink`), je TOP die
@@ -50,7 +51,7 @@ Regelmäßigkeit kommt nur von außen (`update.sh` + Aufgabenplanung). Nicht wie
 ## Wichtige Eigenheiten
 
 - **Konfiguration nur über Umgebungsvariablen** (keine YAML-Dateien mehr): `RIS_BASE_URL` (Pflicht),
-  `RIS_SESSION_START`/`_END`, `RIS_REQUEST_TIMEOUT`, `RIS_OUTPUT_DIR`, `PL_URL`, `PL_TOKEN`; `RIS_DATA_DIR`,
+  `RIS_SESSION_START`/`_END`, `RIS_RECENT_DAYS`, `RIS_LOOKAHEAD`, `RIS_REQUEST_TIMEOUT`, `RIS_OUTPUT_DIR`, `PL_URL`, `PL_TOKEN`; `RIS_DATA_DIR`,
   `RIS_IMAGE_TAG` nur für docker-compose, `RIS_BUILD` nur für update.sh. `scraper_config.load_config()` liefert intern weiter das alte Dict
   (`ris`, `ranges`, `scraper`, `storage_json`, `paperless`), damit der übrige Code unverändert bleibt.
 - Paperless ist aktiv, sobald `PL_URL` und `PL_TOKEN` gesetzt sind.

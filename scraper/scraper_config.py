@@ -67,6 +67,11 @@ def load_config():
             "request_timeout": _int("RIS_REQUEST_TIMEOUT", 30),
             "output_dir": DOCUMENTS_SUBDIR,
         },
+        # Regelmäßige Läufe (--recent): Tage zurück erneut prüfen, IDs voraus suchen
+        "recent": {
+            "days": _int("RIS_RECENT_DAYS", 60),
+            "ahead": _int("RIS_LOOKAHEAD", 100),
+        },
         "storage_json": {"enabled": True, "output_dir": output_dir},
         "paperless": {
             # Upload nur, wenn URL und Token gesetzt sind
@@ -78,8 +83,9 @@ def load_config():
     }
 
     log.info(
-        "Configuration loaded: base_url=%s sessions=%d-%d output=%s paperless=%s",
+        "Configuration loaded: base_url=%s sessions=%d-%d recent=%dd/+%d output=%s paperless=%s",
         base_url, cfg["ranges"]["sessions"]["start"], cfg["ranges"]["sessions"]["end"],
+        cfg["recent"]["days"], cfg["recent"]["ahead"],
         output_dir, "on" if cfg["paperless"]["enabled"] else "off",
     )
     return cfg

@@ -104,8 +104,8 @@ Ausgaben stehen in `update.log` (auf 5000 Zeilen gekürzt). Eine `flock`-Sperre 
 
 | Aufruf | Wirkung |
 |---|---|
-| `update.sh` | nur rund um die höchste gespeicherte Sitzung: 20 IDs zurück (neue Dokumente, Protokolle), 30 voraus (neu angelegte Sitzungen) |
-| `update.sh 40:60` | dito mit eigenem Fenster `ZURÜCK:VORAUS` |
+| `update.sh` | Sitzungen der letzten `RIS_RECENT_DAYS` Tage erneut prüfen (neue Dokumente, Protokolle) und `RIS_LOOKAHEAD` Nummern über die höchste gespeicherte hinaus suchen (neu angelegte Sitzungen); ohne Bestand Erstbefüllung |
+| `update.sh 30:50` | dito mit eigenen Werten `TAGE:NUMMERN` |
 | `update.sh voll` | ganzer Bereich `RIS_SESSION_START` ≤ ID < `RIS_SESSION_END` aus `.env` |
 | `update.sh 540 560` | Sitzungs-IDs 540 ≤ ID < 560 |
 | `update.sh recheck` | fehlgeschlagene Paperless-Uploads gegen Paperless prüfen und nachladen |
@@ -138,7 +138,7 @@ also `output/` im Projektordner – Skripte deshalb aus `scraper/` starten.
 
 Jeder Aufruf ist genau ein Durchlauf; einen eingebauten Dauerbetrieb gibt es nicht.
 Optionen von `scraper.py`: `--sessions START END`,
-`--recent [ZURÜCK:VORAUS]` (Standard `20:30`).
+`--recent [TAGE:NUMMERN]` (Standard aus `RIS_RECENT_DAYS` / `RIS_LOOKAHEAD`).
 
 ## Konfiguration
 
@@ -148,7 +148,9 @@ Vorlage mit Erklärungen: [`.env.example`](.env.example).
 | Variable | Default | Bedeutung |
 |---|---|---|
 | `RIS_BASE_URL` | – (Pflicht) | Basis-URL des SessionNet (`/` am Ende wird ergänzt) |
-| `RIS_SESSION_START` / `RIS_SESSION_END` | 1 / 1000 | Sitzungs-IDs START ≤ ID < END (für `update.sh voll`) |
+| `RIS_SESSION_START` / `RIS_SESSION_END` | 1 / 1000 | Sitzungs-IDs START ≤ ID < END (Erstbefüllung, `update.sh voll`) |
+| `RIS_RECENT_DAYS` | 60 | regelmäßiger Lauf: Sitzungen der letzten N Tage (und künftige) erneut prüfen |
+| `RIS_LOOKAHEAD` | 100 | regelmäßiger Lauf: N Nummern über die höchste gespeicherte Sitzung hinaus suchen |
 | `RIS_REQUEST_TIMEOUT` | 30 | HTTP-Timeout in Sekunden |
 | `RIS_IMAGE_TAG` | `latest` | Image-Version von ghcr.io (`latest`, `1.2.0`, `1.2`) |
 | `RIS_BUILD` | 0 | `1` = Image aus `./scraper` selbst bauen statt herunterzuladen |
@@ -204,8 +206,9 @@ Change visibility → **Public**, damit das Image ohne Anmeldung geladen werden 
 
 - Keine Tests; Selektoren sind auf das SessionNet-Standardlayout abgestimmt.
 - Sitzungs-IDs werden linear abgefragt – Bereich eng halten, um das RIS nicht unnötig zu belasten.
-- `--recent` setzt voraus, dass Sitzungs-IDs mit der Zeit steigen; Sitzungen weit unterhalb der höchsten bekannten ID
-  werden nur bei `update.sh voll` erneut geprüft.
+- Der regelmäßige Lauf prüft ab der kleinsten Sitzungsnummer, deren Datum im Zeitfenster liegt, bis zur höchsten
+  plus `RIS_LOOKAHEAD`. Ältere Sitzungen werden nur bei `update.sh voll` erneut geprüft; nicht existierende
+  Nummern in diesem Bereich kosten je einen Abruf.
 - `paperless_uploader.py` und `temp_patch_paperless.py` sind Altlasten und werden nicht verwendet.
 
 ## Lizenz

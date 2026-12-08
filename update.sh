@@ -4,8 +4,10 @@
 #   30 5 * * *  bash /pfad/zu/risextractor/update.sh
 #
 # Aufrufe:
-#   update.sh                nur rund um die zuletzt gespeicherte Sitzung (20 zurück, 30 voraus)
-#   update.sh 40:60          dito mit eigenem Fenster ZURUECK:VORAUS
+#   update.sh                Sitzungen der letzten RIS_RECENT_DAYS Tage erneut prüfen und
+#                            RIS_LOOKAHEAD Nummern über die höchste hinaus suchen (.env);
+#                            ohne Bestand: Erstbefüllung RIS_SESSION_START..END
+#   update.sh 30:50          dito mit eigenen Werten TAGE:NUMMERN
 #   update.sh voll           kompletter Bereich RIS_SESSION_START..RIS_SESSION_END (.env)
 #   update.sh 540 560        Sitzungs-IDs 540 <= ID < 560
 #   update.sh recheck        fehlgeschlagene Paperless-Uploads prüfen und nachladen

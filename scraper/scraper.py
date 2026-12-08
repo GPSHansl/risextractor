@@ -5,7 +5,7 @@ import logging
 import os
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import requests
@@ -405,26 +405,57 @@ def scrape_session(sid):
 # RUNNER
 # =========================
 
-def known_session_ids():
-    """IDs aller bereits gespeicherten Sitzungen (session_<SID>.json im JSON-Ausgabeordner)."""
+def parse_session_date(value):
+    """Sitzungsdatum aus dem RIS (z. B. "23.03.2026") als date, sonst None."""
+    value = (value or "").strip()
+    for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(value, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def stored_sessions():
+    """{SID: Sitzungsdatum oder None} aller gespeicherten session_<SID>.json."""
     out_dir = config["storage_json"].get("output_dir", "output")
-    ids = []
+    sessions = {}
     for path in glob.glob(os.path.join(out_dir, "session_*.json")):
         m = re.search(r"session_(\d+)\.json$", path)
-        if m:
-            ids.append(int(m.group(1)))
-    return ids
+        if not m:
+            continue
+        sid = int(m.group(1))
+        try:
+            with open(path, encoding="utf-8") as f:
+                sessions[sid] = parse_session_date(json.load(f).get("sidat"))
+        except Exception as e:
+            log.warning("Could not read %s: %s", path, e)
+            sessions[sid] = None
+    return sessions
 
 
-def recent_range(lookback, ahead):
-    """Bereich rund um die höchste bekannte Sitzungs-ID: erneut prüfen (neue Dokumente,
-    Protokolle) und nach vorn tasten (neu angelegte Sitzungen). Ohne Bestand: Config-Bereich."""
-    ids = known_session_ids()
-    if not ids:
+def recent_range(days, ahead):
+    """Bereich für regelmäßige Läufe aus dem Bestand ableiten:
+    - erneut prüfen: alle gespeicherten Sitzungen ab (heute - days), auch künftige Termine
+      (neue Dokumente, Protokolle); Startpunkt ist die kleinste ID darunter,
+    - vorausschauen: ahead IDs über die höchste gespeicherte hinaus (neu angelegte Sitzungen).
+    Ohne Bestand: ganzer Bereich RIS_SESSION_START..RIS_SESSION_END (Erstbefüllung)."""
+    sessions = stored_sessions()
+    if not sessions:
         log.info("No stored sessions found, using RIS_SESSION_START..RIS_SESSION_END")
         return SESSION_RANGE["start"], SESSION_RANGE["end"]
-    last = max(ids)
-    return max(1, last - lookback), last + ahead + 1
+
+    last = max(sessions)
+    cutoff = date.today() - timedelta(days=days)
+    in_window = [sid for sid, d in sessions.items() if d and d >= cutoff]
+    start = min(in_window) if in_window else last + 1
+    end = last + ahead + 1
+    log.info(
+        "Recent range: %d stored sessions, highest %d; %d within %d days (since %s) -> recheck from %d, "
+        "look ahead %d IDs -> sessions %d-%d",
+        len(sessions), last, len(in_window), days, cutoff.isoformat(), start, ahead, start, end,
+    )
+    return start, end
 
 
 def run(start=None, end=None):
@@ -505,8 +536,9 @@ def parse_args(argv=None):
     g = p.add_mutually_exclusive_group()
     g.add_argument("--sessions", nargs=2, type=int, metavar=("START", "END"),
                    help="Sitzungs-IDs START <= ID < END statt RIS_SESSION_START/RIS_SESSION_END")
-    g.add_argument("--recent", nargs="?", const="20:30", metavar="ZURUECK:VORAUS",
-                   help="nur rund um die höchste gespeicherte Sitzung, Standard 20:30")
+    g.add_argument("--recent", nargs="?", const="", metavar="TAGE:NUMMERN",
+                   help="Sitzungen der letzten TAGE erneut prüfen und NUMMERN IDs über die höchste "
+                        "gespeicherte hinaus suchen; Standard aus RIS_RECENT_DAYS / RIS_LOOKAHEAD")
     return p.parse_args(argv)
 
 
@@ -518,9 +550,13 @@ def main(argv=None):
 
     if args.sessions:
         start, end = args.sessions
-    elif args.recent:
-        back, _, ahead = args.recent.partition(":")
-        start, end = recent_range(int(back), int(ahead or 30))
+    elif args.recent is not None:
+        days, ahead = config["recent"]["days"], config["recent"]["ahead"]
+        if args.recent:
+            d, _, a = args.recent.partition(":")
+            days = int(d) if d else days
+            ahead = int(a) if a else ahead
+        start, end = recent_range(days, ahead)
     else:
         start, end = None, None
 
