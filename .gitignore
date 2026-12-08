@@ -207,7 +207,6 @@ marimo/_lsp/
 __marimo__/
 scraper/documents/
 scraper/.vscode/settings.json
-config/
 output/
 *.log
 *.log.tmp

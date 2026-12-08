@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" width="960" height="260" role="img" aria-labelledby="t d">
+  <title id="t">risextractor</title>
+  <desc id="d">Stilisiertes Rathaus, aus dem ein Dokument mit einem Pfeil herausgezogen wird, daneben der Schriftzug risextractor</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f2a2e"/>
+      <stop offset="1" stop-color="#17434a"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9f3f1"/>
+      <stop offset="1" stop-color="#b9d3cf"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e8eef0"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f6b73c"/>
+      <stop offset="1" stop-color="#ff8f3c"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="260" rx="28" fill="url(#bg)"/>
+  <!-- dezentes Raster im Hintergrund -->
+  <g stroke="#ffffff" stroke-opacity="0.04" stroke-width="1">
+    <path d="M0 65H960M0 130H960M0 195H960M240 0V260M480 0V260M720 0V260"/>
+  </g>
+
+  <!-- Rathaus -->
+  <g transform="translate(48 42)" filter="url(#shadow)">
+    <!-- Dach / Giebel -->
+    <path d="M10 62 L95 16 L180 62 Z" fill="url(#stone)"/>
+    <circle cx="95" cy="46" r="8" fill="#17434a"/>
+    <circle cx="95" cy="46" r="4" fill="url(#accent)"/>
+    <rect x="14" y="64" width="162" height="10" rx="2" fill="#d6e7e4"/>
+    <!-- Säulen -->
+    <g fill="url(#stone)">
+      <rect x="26" y="78" width="16" height="70" rx="3"/>
+      <rect x="62" y="78" width="16" height="70" rx="3"/>
+      <rect x="112" y="78" width="16" height="70" rx="3"/>
+      <rect x="148" y="78" width="16" height="70" rx="3"/>
+    </g>
+    <!-- Tür -->
+    <path d="M84 148 V104 a11 11 0 0 1 22 0 V148 Z" fill="#0f2a2e" opacity="0.85"/>
+    <!-- Stufen -->
+    <rect x="8" y="150" width="174" height="10" rx="2" fill="#d6e7e4"/>
+    <rect x="0" y="162" width="190" height="12" rx="3" fill="#b9d3cf"/>
+  </g>
+
+  <!-- Pfeil aus dem Rathaus heraus -->
+  <path d="M222 160 C 250 160, 262 132, 290 128" fill="none" stroke="url(#accent)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M282 114 L300 127 L282 141 Z" fill="#ff8f3c"/>
+
+  <!-- herausgezogene Dokumente -->
+  <g filter="url(#shadow)">
+    <g transform="translate(318 62) rotate(8)">
+      <rect width="74" height="96" rx="7" fill="#cfe1de"/>
+    </g>
+    <g transform="translate(308 56)">
+      <path d="M0 7 a7 7 0 0 1 7 -7 H54 L76 22 V97 a7 7 0 0 1 -7 7 H7 a7 7 0 0 1 -7 -7 Z" fill="url(#paper)"/>
+      <path d="M54 0 V16 a6 6 0 0 0 6 6 H76 Z" fill="#c9d8db"/>
+      <rect x="12" y="34" width="44" height="6" rx="3" fill="#17434a"/>
+      <rect x="12" y="49" width="52" height="5" rx="2.5" fill="#9fb9bc"/>
+      <rect x="12" y="61" width="48" height="5" rx="2.5" fill="#9fb9bc"/>
+      <rect x="12" y="73" width="52" height="5" rx="2.5" fill="#9fb9bc"/>
+      <rect x="12" y="85" width="30" height="5" rx="2.5" fill="#9fb9bc"/>
+    </g>
+  </g>
+
+  <!-- Schriftzug -->
+  <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+    <text x="430" y="132" font-size="78" font-weight="700" letter-spacing="-1">
+      <tspan fill="url(#accent)">ris</tspan><tspan fill="#f2f7f6">extractor</tspan>
+    </text>
+    <text x="434" y="176" font-size="23" fill="#a8c9c4" letter-spacing="0.5">Ratsinformationen aus SessionNet</text>
+    <text x="434" y="208" font-size="19" fill="#7fa9a3" letter-spacing="1">JSON · PDF · Paperless-ngx</text>
+  </g>
+</svg>

@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" alt="risextractor" width="760"></p>
+
 # risextractor
 
 Ein Docker-Container, der Sitzungen, Tagesordnungspunkte und Dokumente aus einem
