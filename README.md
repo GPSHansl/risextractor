@@ -61,7 +61,8 @@ mkdir risextractor && cd risextractor
 curl -fsSLO https://raw.githubusercontent.com/GPSHansl/risextractor/main/docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/GPSHansl/risextractor/main/update.sh
 curl -fsSL  https://raw.githubusercontent.com/GPSHansl/risextractor/main/.env.example -o .env
-# .env ausfüllen: mindestens RIS_BASE_URL, für Paperless PL_URL und PL_TOKEN
+# .env ausfüllen: mindestens RIS_BASE_URL, für Paperless PL_URL und PL_TOKEN;
+# empfohlen: RIS_IMAGE_TAG=1.0.0 (feste Version statt latest)
 mkdir -p output             # Ablageordner vorher anlegen (bzw. Pfad aus RIS_DATA_DIR)
 bash update.sh              # erster Lauf = Erstbefüllung ab Nummer 1, danach regelmäßiges Update
 ```
@@ -70,9 +71,10 @@ bash update.sh              # erster Lauf = Erstbefüllung ab Nummer 1, danach r
 > ersten Lauf anlegen.** Weder `update.sh` noch Docker legen ihn zuverlässig an – auf manchen
 > Systemen (z. B. NAS) schlägt der Lauf sonst fehl.
 
-`update.sh` holt vor jedem Lauf per `docker compose pull` das aktuelle Image zum Tag aus
-`RIS_IMAGE_TAG` (Standard `latest`). Wer nicht automatisch auf neue Versionen wechseln will,
-setzt eine feste Version, z. B. `RIS_IMAGE_TAG=1.2.0`. Schlägt der Download fehl (z. B. kein
+`update.sh` holt vor jedem Lauf per `docker compose pull` das Image zum Tag aus `RIS_IMAGE_TAG`.
+**Empfohlen ist eine feste Version, aktuell `RIS_IMAGE_TAG=1.0.0`:** Dann läuft nur eine bewusst
+gewählte Version; für ein Update den Wert auf die neue Version ändern. Ohne Angabe gilt `latest`,
+d. h. jeder neue Stand von `main` wird automatisch übernommen. Schlägt der Download fehl (z. B. kein
 Netz), wird mit dem vorhandenen Image weitergearbeitet.
 
 ### Selbst bauen (geklontes Repo)
@@ -202,7 +204,7 @@ Vorlage mit Erklärungen: [`.env.example`](.env.example).
 | `RIS_RECENT_DAYS` | 60 | Sitzungen der letzten N Tage (und künftige) erneut prüfen |
 | `RIS_LOOKAHEAD` | 100 | so viele Nummern über die höchste gefundene Sitzung hinaus suchen; ohne Bestand Abbruch nach 20 × N |
 | `RIS_REQUEST_TIMEOUT` | 30 | HTTP-Timeout in Sekunden |
-| `RIS_IMAGE_TAG` | `latest` | Image-Version von ghcr.io (`latest`, `1.2.0`, `1.2`) |
+| `RIS_IMAGE_TAG` | `latest` | Image-Version von ghcr.io; **empfohlen `1.0.0`** (feste Version), sonst `latest` oder `1.0` |
 | `RIS_BUILD` | 0 | `1` = Image aus `./scraper` selbst bauen statt herunterzuladen |
 | `RIS_DATA_DIR` | `./output` | Host-Ordner für die Ergebnisse, im Container `/data` (nur docker-compose) |
 | `RIS_OUTPUT_DIR` | `../output` (Container: `/data`) | Ablageordner aus Sicht des Programms – nur für lokale Läufe ändern |
