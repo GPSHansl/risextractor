@@ -62,8 +62,13 @@ curl -fsSLO https://raw.githubusercontent.com/GPSHansl/risextractor/main/docker-
 curl -fsSLO https://raw.githubusercontent.com/GPSHansl/risextractor/main/update.sh
 curl -fsSL  https://raw.githubusercontent.com/GPSHansl/risextractor/main/.env.example -o .env
 # .env ausfüllen: mindestens RIS_BASE_URL, für Paperless PL_URL und PL_TOKEN
+mkdir -p output             # Ablageordner vorher anlegen (bzw. Pfad aus RIS_DATA_DIR)
 bash update.sh              # erster Lauf = Erstbefüllung ab Nummer 1, danach regelmäßiges Update
 ```
+
+> **Wichtig:** Den Ablageordner (Standard `./output`, sonst der Pfad aus `RIS_DATA_DIR`) **vor dem
+> ersten Lauf anlegen.** Weder `update.sh` noch Docker legen ihn zuverlässig an – auf manchen
+> Systemen (z. B. NAS) schlägt der Lauf sonst fehl.
 
 `update.sh` holt vor jedem Lauf per `docker compose pull` das aktuelle Image zum Tag aus
 `RIS_IMAGE_TAG` (Standard `latest`). Wer nicht automatisch auf neue Versionen wechseln will,
@@ -76,6 +81,7 @@ Netz), wird mit dem vorhandenen Image weitergearbeitet.
 git clone https://github.com/GPSHansl/risextractor.git
 cd risextractor
 cp .env.example .env        # ausfüllen, zusätzlich RIS_BUILD=1
+mkdir -p output             # Ablageordner vorher anlegen
 bash update.sh
 ```
 
