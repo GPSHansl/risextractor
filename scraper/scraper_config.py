@@ -59,15 +59,11 @@ def load_config():
 
     cfg = {
         "ris": {"base_url": base_url},
-        "ranges": {"sessions": {
-            "start": _int("RIS_SESSION_START", 1),
-            "end": _int("RIS_SESSION_END", 1000),
-        }},
         "scraper": {
             "request_timeout": _int("RIS_REQUEST_TIMEOUT", 30),
             "output_dir": DOCUMENTS_SUBDIR,
         },
-        # Regelmäßige Läufe (--recent): Tage zurück erneut prüfen, IDs voraus suchen
+        # Tage zurück erneut prüfen, Nummern über die höchste Sitzung hinaus suchen
         "recent": {
             "days": _int("RIS_RECENT_DAYS", 60),
             "ahead": _int("RIS_LOOKAHEAD", 100),
@@ -83,9 +79,8 @@ def load_config():
     }
 
     log.info(
-        "Configuration loaded: base_url=%s sessions=%d-%d recent=%dd/+%d output=%s paperless=%s",
-        base_url, cfg["ranges"]["sessions"]["start"], cfg["ranges"]["sessions"]["end"],
-        cfg["recent"]["days"], cfg["recent"]["ahead"],
+        "Configuration loaded: base_url=%s recent=%dd lookahead=%d output=%s paperless=%s",
+        base_url, cfg["recent"]["days"], cfg["recent"]["ahead"],
         output_dir, "on" if cfg["paperless"]["enabled"] else "off",
     )
     return cfg

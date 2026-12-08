@@ -4,11 +4,11 @@
 #   30 5 * * *  bash /pfad/zu/risextractor/update.sh
 #
 # Aufrufe:
-#   update.sh                Sitzungen der letzten RIS_RECENT_DAYS Tage erneut prüfen und
-#                            RIS_LOOKAHEAD Nummern über die höchste hinaus suchen (.env);
-#                            ohne Bestand: Erstbefüllung RIS_SESSION_START..END
+#   update.sh                Sitzungen der letzten RIS_RECENT_DAYS Tage erneut prüfen, dann weiter
+#                            bis RIS_LOOKAHEAD Nummern über die höchste gefundene Sitzung (.env);
+#                            ohne Bestand: Suche ab Nummer 1 (Erstbefüllung)
 #   update.sh 30:50          dito mit eigenen Werten TAGE:NUMMERN
-#   update.sh voll           kompletter Bereich RIS_SESSION_START..RIS_SESSION_END (.env)
+#   update.sh voll           alles ab Nummer 1 erneut prüfen, Ende wie oben
 #   update.sh 540 560        Sitzungs-IDs 540 <= ID < 560
 #   update.sh recheck        fehlgeschlagene Paperless-Uploads prüfen und nachladen
 set -u
@@ -28,8 +28,8 @@ if [ -z "$BUILD" ] && grep -q '^RIS_BUILD=1' .env; then BUILD=1; fi
 
 ENTRY=()
 case "${1:-}" in
-  "")       ARGS=(--recent) ;;
-  voll)     ARGS=() ;;
+  "")       ARGS=() ;;
+  voll)     ARGS=(--all) ;;
   recheck)  ENTRY=(--entrypoint python); ARGS=(/app/paperless_recheck.py --filter-status error) ;;
   *:*)      ARGS=(--recent "$1") ;;
   *)        ARGS=(--sessions "$1" "${2:?Ende-ID fehlt, z. B. update.sh 540 560}") ;;

@@ -17,7 +17,7 @@ docker-compose.yml          Dienst "risextractor"; Image ghcr.io/gpshansl/risext
 output/                     Ergebnisse (gitignored): session_<SID>.json, documents/, checksums.json
 scraper/
   Dockerfile                Image inkl. Code nach /app (.dockerignore: nur *.py, requirements.txt), ENV RIS_OUTPUT_DIR=/data
-  scraper.py                Hauptprogramm; genau EIN Durchlauf je Aufruf; CLI: --sessions START END, --recent [TAGE:NUMMERN]
+  scraper.py                Hauptprogramm; genau EIN Durchlauf je Aufruf; CLI: (ohne) regelmäßig, --recent TAGE:NUMMERN, --all, --sessions START END
   scraper_config.py         baut das Config-Dict aus Umgebungsvariablen (lokal zusätzlich <Projekt>/.env)
   url_helpers.py            fetch() (GET, None bei Fehler), extract_param()
   storage_base.py           dispatch(method, ...) an alle aktiven Storages
@@ -34,9 +34,11 @@ scraper/
 
 ## Ablauf eines Durchlaufs
 
-Sitzungsbereich: `--sessions` > `--recent` (aus `output/session_*.json`: kleinste SID mit `sidat` ≥ heute − RIS_RECENT_DAYS
-bis höchste SID + RIS_LOOKAHEAD; ohne Bestand Erstbefüllungsbereich)
-> `RIS_SESSION_START`..`RIS_SESSION_END`. Für jede Sitzungs-ID `sid`:
+Sitzungsbereich (`plan_start` + `run`): `--sessions` = fester Bereich. Sonst Start = kleinste SID aus
+`output/session_*.json` mit `sidat` ≥ heute − RIS_RECENT_DAYS (sonst höchste+1; `--all` bzw. ohne Bestand: 1),
+offenes Ende: Schluss bei höchste gefundene SID + RIS_LOOKAHEAD (wächst im Lauf mit). Ohne jede bekannte
+Sitzung Abbruch nach 20 × RIS_LOOKAHEAD Nummern (`SEARCH_FACTOR`), Log „ABBRUCH“, Exitcode 2.
+Für jede Sitzungs-ID `sid`:
 1. `si0050.asp?__ksinr=<sid>` laden; Überschrift „SessionNet Fehlermeldung“ ⇒ überspringen.
 2. TOP-Liste `si0057.asp?__ksinr=<sid>` (CSS `.smc-t-r-l`, `.tofnum`, `.tolink`), je TOP die
    Vorlagenseite (`__kvonr`) laden und `getfile.asp`-Links sammeln.
@@ -45,19 +47,19 @@ bis höchste SID + RIS_LOOKAHEAD; ohne Bestand Erstbefüllungsbereich)
 4. Paperless: SHA-256 → nur hochladen, wenn neu/geändert/zuletzt fehlgeschlagen; Status in `checksums.json`.
 5. `dispatch("store_session", …)` an alle Storages. Am Ende Zähler loggen.
 
-Es gibt bewusst keinen eingebauten Dauerbetrieb/Intervall: jeder Aufruf ist ein Lauf, Exitcode 0/1.
+Es gibt bewusst keinen eingebauten Dauerbetrieb/Intervall: jeder Aufruf ist ein Lauf, Exitcode 0/1/2.
 Regelmäßigkeit kommt nur von außen (`update.sh` + Aufgabenplanung). Nicht wieder einbauen.
 
 ## Wichtige Eigenheiten
 
 - **Konfiguration nur über Umgebungsvariablen** (keine YAML-Dateien mehr): `RIS_BASE_URL` (Pflicht),
-  `RIS_SESSION_START`/`_END`, `RIS_RECENT_DAYS`, `RIS_LOOKAHEAD`, `RIS_REQUEST_TIMEOUT`, `RIS_OUTPUT_DIR`, `PL_URL`, `PL_TOKEN`; `RIS_DATA_DIR`,
+  `RIS_RECENT_DAYS`, `RIS_LOOKAHEAD`, `RIS_REQUEST_TIMEOUT`, `RIS_OUTPUT_DIR`, `PL_URL`, `PL_TOKEN`; `RIS_DATA_DIR`,
   `RIS_IMAGE_TAG` nur für docker-compose, `RIS_BUILD` nur für update.sh. `scraper_config.load_config()` liefert intern weiter das alte Dict
-  (`ris`, `ranges`, `scraper`, `storage_json`, `paperless`), damit der übrige Code unverändert bleibt.
+  (`ris`, `recent`, `scraper`, `storage_json`, `paperless`), damit der übrige Code unverändert bleibt.
 - Paperless ist aktiv, sobald `PL_URL` und `PL_TOKEN` gesetzt sind.
 - Ablageordner: Container fest `/data`; lokal Standard `../output` relativ zu `scraper/`. Darin feste Namen
-  `documents/`, `checksums.json`, `session_<SID>.json` (`--recent` liest diese).
-- `RIS_SESSION_END` ist exklusiv.
+  `documents/`, `checksums.json`, `session_<SID>.json` (`plan_start` liest diese).
+- Keine festen Bereichsgrenzen mehr (`RIS_SESSION_START/END` entfernt) – nicht wieder einführen.
 - Paperless-Custom-Fields werden über ihren **Namen** gefunden: `sitzungsname`, `top`, `dokumentenname`
   (Werte ≤ 128 Zeichen). `dokumentenname` beginnt mit der RIS-Dokument-ID – darauf bauen die Prüfskripte auf.
 - MongoDB wurde entfernt (wurde nie gelesen). Nicht wieder einführen ohne Rückfrage.

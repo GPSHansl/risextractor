@@ -30,7 +30,10 @@ DOCUMENTS_OUTPUT_DIR = os.path.join(
     config["storage_json"].get("output_dir", "output"),
     config["scraper"].get("output_dir", "documents")
 )
-SESSION_RANGE = config["ranges"]["sessions"]
+LOOKAHEAD = config["recent"]["ahead"]
+RECENT_DAYS = config["recent"]["days"]
+# ohne jede bekannte Sitzung: so viele Nummern ab Start versuchen, dann Abbruch
+SEARCH_FACTOR = 20
 
 # =========================
 # PAPERLESS UPLOADER INITIALISIERUNG
@@ -434,36 +437,41 @@ def stored_sessions():
     return sessions
 
 
-def recent_range(days, ahead):
-    """Bereich für regelmäßige Läufe aus dem Bestand ableiten:
-    - erneut prüfen: alle gespeicherten Sitzungen ab (heute - days), auch künftige Termine
-      (neue Dokumente, Protokolle); Startpunkt ist die kleinste ID darunter,
-    - vorausschauen: ahead IDs über die höchste gespeicherte hinaus (neu angelegte Sitzungen).
-    Ohne Bestand: ganzer Bereich RIS_SESSION_START..RIS_SESSION_END (Erstbefüllung)."""
+def plan_start(full, days):
+    """Startnummer und bisher höchste bekannte Sitzung aus dem Bestand.
+    full=False (regelmäßig): ab der kleinsten Sitzung mit Datum >= heute - days (auch künftige
+    Termine), sonst direkt hinter der höchsten. full=True oder ohne Bestand: ab Nummer 1."""
     sessions = stored_sessions()
+    highest = max(sessions) if sessions else None
     if not sessions:
-        log.info("No stored sessions found, using RIS_SESSION_START..RIS_SESSION_END")
-        return SESSION_RANGE["start"], SESSION_RANGE["end"]
-
-    last = max(sessions)
+        log.info("No stored sessions found -> searching from 1")
+        return 1, None
+    if full:
+        log.info("Full run: %d stored sessions, highest %d -> recheck from 1", len(sessions), highest)
+        return 1, highest
     cutoff = date.today() - timedelta(days=days)
     in_window = [sid for sid, d in sessions.items() if d and d >= cutoff]
-    start = min(in_window) if in_window else last + 1
-    end = last + ahead + 1
-    log.info(
-        "Recent range: %d stored sessions, highest %d; %d within %d days (since %s) -> recheck from %d, "
-        "look ahead %d IDs -> sessions %d-%d",
-        len(sessions), last, len(in_window), days, cutoff.isoformat(), start, ahead, start, end,
-    )
-    return start, end
+    start = min(in_window) if in_window else highest + 1
+    log.info("Recent run: %d stored sessions, highest %d; %d dated since %s (%d days) -> recheck from %d",
+             len(sessions), highest, len(in_window), cutoff.isoformat(), days, start)
+    return start, highest
 
 
-def run(start=None, end=None):
+def run(start, end=None, highest=None, ahead=LOOKAHEAD):
+    """Sitzungen ab start abfragen.
+    Mit end: fester Bereich start <= ID < end.
+    Ohne end: offenes Ende – Schluss, sobald ahead Nummern über der höchsten bekannten
+    Sitzung (aus dem Bestand oder in diesem Lauf gefunden) nichts Neues mehr kam. Ist gar keine
+    Sitzung bekannt, wird nach ahead * SEARCH_FACTOR Nummern ergebnislos abgebrochen.
+    Rückgabe: False, wenn ohne jeden Treffer abgebrochen wurde."""
 
-    start = SESSION_RANGE["start"] if start is None else start
-    end = SESSION_RANGE["end"] if end is None else end
-
-    log.info("Starting scraping run: sessions %s-%s", start, end)
+    if end is not None:
+        log.info("Starting scraping run: sessions %s-%s (fixed)", start, end)
+    else:
+        log.info("Starting scraping run: from %s, open end (highest known %s, look ahead %d)",
+                 start, highest, ahead)
+    search_limit = start + ahead * SEARCH_FACTOR
+    found_any = highest is not None
 
     run_counters = {
         "download_ok": 0,
@@ -474,13 +482,34 @@ def run(start=None, end=None):
         "upload_skipped": 0,
     }
 
-    for sid in range(start, end):
+    sid = start
+    while True:
+
+        if end is not None:
+            if sid >= end:
+                break
+        elif highest is None:
+            if sid >= search_limit:
+                log.error(
+                    "ABBRUCH: in %d Nummern ab %d (%d-%d) keine einzige Sitzung gefunden. "
+                    "RIS_BASE_URL prüfen oder RIS_LOOKAHEAD erhöhen (Suchgrenze = %d x RIS_LOOKAHEAD).",
+                    ahead * SEARCH_FACTOR, start, start, search_limit - 1, SEARCH_FACTOR)
+                break
+        elif sid > highest + ahead:
+            log.info("End reached: %d numbers after highest session %d without new session (stopped at %d)",
+                     ahead, highest, sid - 1)
+            break
 
         try:
             currSession, session_counters = scrape_session(sid)
 
             if currSession:
                 dispatch("store_session", currSession)
+                if highest is None or sid > highest:
+                    if highest is not None:
+                        log.info("New highest session %d (was %d)", sid, highest)
+                    highest = sid
+                found_any = True
 
             if session_counters:
                 run_counters["download_ok"] += session_counters.get("download_ok", 0)
@@ -492,6 +521,8 @@ def run(start=None, end=None):
 
         except Exception:
             log.exception("Error scraping session %s", sid)
+
+        sid += 1
 
     log.info(
         "Run counters: downloads ok=%d failed=%d | uploads attempted=%d ok=%d failed=%d skipped=%d",
@@ -528,46 +559,48 @@ def run(start=None, end=None):
         checksums_error,
     )
 
+    return found_any
+
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(
         description="SessionNet-RIS einmal auslesen und optional nach Paperless-ngx hochladen. "
-                    "Regelmäßige Läufe plant man außen (update.sh / Aufgabenplanung).")
+                    "Ohne Option: regelmäßiger Lauf (Sitzungen der letzten RIS_RECENT_DAYS Tage erneut, "
+                    "danach bis RIS_LOOKAHEAD Nummern über die höchste gefundene Sitzung).")
     g = p.add_mutually_exclusive_group()
+    g.add_argument("--recent", metavar="TAGE:NUMMERN",
+                   help="regelmäßiger Lauf mit eigenen Werten statt RIS_RECENT_DAYS / RIS_LOOKAHEAD")
+    g.add_argument("--all", action="store_true",
+                   help="alles ab Nummer 1 erneut prüfen, offenes Ende wie oben")
     g.add_argument("--sessions", nargs=2, type=int, metavar=("START", "END"),
-                   help="Sitzungs-IDs START <= ID < END statt RIS_SESSION_START/RIS_SESSION_END")
-    g.add_argument("--recent", nargs="?", const="", metavar="TAGE:NUMMERN",
-                   help="Sitzungen der letzten TAGE erneut prüfen und NUMMERN IDs über die höchste "
-                        "gespeicherte hinaus suchen; Standard aus RIS_RECENT_DAYS / RIS_LOOKAHEAD")
+                   help="nur den festen Bereich START <= ID < END")
     return p.parse_args(argv)
 
 
 def main(argv=None):
-    """Genau ein Durchlauf; Exitcode 0 = ok, 1 = Abbruch."""
+    """Genau ein Durchlauf; Exitcode 0 = ok, 1 = Fehler, 2 = keine Sitzung gefunden."""
 
     args = parse_args(argv)
     log.info("RIS scraper started")
 
-    if args.sessions:
-        start, end = args.sessions
-    elif args.recent is not None:
-        days, ahead = config["recent"]["days"], config["recent"]["ahead"]
-        if args.recent:
-            d, _, a = args.recent.partition(":")
-            days = int(d) if d else days
-            ahead = int(a) if a else ahead
-        start, end = recent_range(days, ahead)
-    else:
-        start, end = None, None
+    days, ahead = RECENT_DAYS, LOOKAHEAD
+    if args.recent:
+        d, _, a = args.recent.partition(":")
+        days = int(d) if d else days
+        ahead = int(a) if a else ahead
 
     try:
-        run(start, end)
+        if args.sessions:
+            found = run(args.sessions[0], end=args.sessions[1])
+        else:
+            start, highest = plan_start(args.all, days)
+            found = run(start, highest=highest, ahead=ahead)
     except Exception:
         log.exception("Fatal error during run")
         return 1
 
     log.info("Run finished")
-    return 0
+    return 0 if found or args.sessions else 2
 
 
 if __name__ == "__main__":
