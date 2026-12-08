@@ -126,6 +126,43 @@ docker compose run --rm --entrypoint python risextractor /app/paperless_recheck.
 docker compose run --rm --entrypoint python risextractor /app/paperless_check_single.py --doc-id 12345
 ```
 
+## Sicherheit
+
+`update.sh` ruft `docker` auf und läuft deshalb in der Regel als **root**. Ein normaler Benutzer mit
+Docker-Rechten ist nicht wirklich sicherer: Wer Docker bedienen darf, kann einen Container mit dem
+gesamten Host-Dateisystem starten und ist damit faktisch root.
+
+Entscheidend ist daher, **wer die Dateien im Projektordner ändern darf**. Wer eine dieser Dateien
+schreiben kann, bekommt beim nächsten Lauf root-Rechte auf dem Host:
+
+| Datei | Missbrauch |
+|---|---|
+| `update.sh` | beliebige Befehle als root |
+| `docker-compose.yml` | Container mit eingebundenem `/` oder privilegiert |
+| `.env` | z. B. `RIS_DATA_DIR=/` (Host-Wurzel beschreibbar im Container); enthält außerdem den Paperless-Token |
+| `scraper/` (nur mit `RIS_BUILD=1`) | eigener Code im Image |
+
+Empfohlen (einmalig, im Projektordner):
+
+```bash
+sudo chown -R root:root .
+sudo chmod 755 . output
+sudo chmod 644 docker-compose.yml update.sh
+sudo chmod 600 .env
+```
+
+Damit dürfen nur root das Skript, die Compose-Datei und die `.env` ändern; die `.env` darf nur root lesen.
+Außerdem:
+
+- **Freigaben prüfen:** Liegt der Projektordner in einer Netzwerkfreigabe (z. B. auf einem NAS), dürfen
+  normale Benutzer und SMB-/NFS-Zugriffe dort höchstens lesen – Freigaberechte können die Dateirechte aushebeln.
+- **Feste Image-Version:** Mit `RIS_IMAGE_TAG=1.0.0` statt `latest` läuft nur eine bewusst gewählte
+  Version; bei `latest` wird jeder neue Stand von `main` automatisch übernommen.
+- **Planer-Eintrag:** Nur das Skript per vollem Pfad aufrufen (`bash /pfad/zu/risextractor/update.sh`)
+  und keine weiteren Befehle aus beschreibbaren Orten einbinden.
+- Der Container selbst läuft als root (UID 0), bindet aber nur den Ablageordner ein, ist nicht
+  privilegiert und öffnet keine Ports.
+
 ## Lokal ohne Docker
 
 ```bash
