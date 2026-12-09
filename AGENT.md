@@ -24,12 +24,8 @@ scraper/
   storage_init.py           baut Storages aus Config (derzeit nur JSON)
   storage_json.py           schreibt session_<SID>.json
   paperless_uploader_new.py AKTIVER Uploader (Prüfsummen, Status ok/error, Custom Fields)
-  paperless_uploader.py     alter Uploader – nicht mehr importiert
   paperless_recheck.py      CLI: checksums.json gegen Paperless prüfen, Fehlende nachladen (--dry-run, --filter-status)
   paperless_check_single.py CLI: einzelne RIS-Dokument-ID in Paperless suchen (--doc-id)
-  temp_patch_paperless.py   Einmal-Patchskript (Altlast)
-  getHttpHeaders.ps1        Hilfsskript zum Ansehen von HTTP-Headern
-  documents/                alte Downloads aus früherer Ablage (gitignored)
 ```
 
 ## Ablauf eines Durchlaufs
@@ -76,7 +72,7 @@ Regelmäßigkeit kommt nur von außen (`update.sh` + Aufgabenplanung). Nicht wie
 - Keine Zugangsdaten ins Repo: `.env`, `.env.*` (außer `.env.example`), `config/`, `scraper/runtime.yml` sind gitignored.
   Inhalte nicht ausgeben; zum Nachsehen nur Schlüssel mit maskierten Werten anzeigen.
 - Keine persönlichen Adressen/Hostnamen ins Repo; Beispiele generisch halten.
-- Heruntergeladene Daten (`output/`, `scraper/documents/`) nicht einchecken.
+- Heruntergeladene Daten (`output/`) nicht einchecken.
 - Das RIS ist ein fremder Produktivserver: Testläufe mit `--sessions` auf wenige IDs begrenzen, keine
   parallelen Requests einbauen.
 - Paperless-Uploads sind nach außen wirksam – zum Testen `PL_TOKEN` leer lassen (eigene Test-`.env`),

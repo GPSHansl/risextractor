@@ -261,7 +261,6 @@ Change visibility → **Public**, damit das Image ohne Anmeldung geladen werden 
 - Ältere Sitzungen außerhalb von `RIS_RECENT_DAYS` werden nur bei `update.sh voll` erneut geprüft;
   nicht existierende Nummern kosten je einen Abruf.
 - Die Erstbefüllung beginnt bei Nummer 1 und lädt damit das komplette Archiv des RIS.
-- `paperless_uploader.py` und `temp_patch_paperless.py` sind Altlasten und werden nicht verwendet.
 
 ## Lizenz
 

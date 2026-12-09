@@ -205,8 +205,6 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
-scraper/documents/
-scraper/.vscode/settings.json
 output/
 *.log
 *.log.tmp
